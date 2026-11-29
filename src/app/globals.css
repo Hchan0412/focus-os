@@ -1,0 +1,127 @@
+@import "tailwindcss";
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f4ef, #171b19);
+  --surface: light-dark(#fffefa, #202623);
+  --ink: light-dark(#1e3028, #eff4ec);
+  --edge: light-dark(#d7dcd4, #455148);
+  --accent: light-dark(#245c46, #a4d7b9);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  line-height: 1.65;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 13rem;
+  padding: 2rem 1rem;
+  border-right: 1px solid var(--edge);
+  background: var(--surface);
+}
+.brand {
+  display: block;
+  letter-spacing: 0.12em;
+  margin: 0 0.75rem 2.5rem;
+}
+nav {
+  display: grid;
+  gap: 0.25rem;
+}
+nav a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+}
+nav a[aria-current] {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 700;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.skip {
+  position: fixed;
+  top: -6rem;
+  z-index: 5;
+  background: var(--surface);
+  padding: 0.6rem;
+}
+.skip:focus {
+  top: 0;
+}
+main {
+  margin-left: 13rem;
+  max-width: 65rem;
+  padding: clamp(2rem, 6vw, 6rem);
+}
+h1 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 2rem;
+}
+article {
+  padding: clamp(1.35rem, 4vw, 3rem);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.8rem;
+}
+.demo,
+dt {
+  font-weight: 650;
+  color: var(--accent);
+}
+h2 {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 750;
+  margin: 0.5rem 0;
+}
+.lead {
+  font-size: 1.15rem;
+}
+dl {
+  margin-top: 2rem;
+  border-top: 1px solid var(--edge);
+}
+dt {
+  margin-top: 1rem;
+}
+dd {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  aside {
+    inset: auto 0 0;
+    width: auto;
+    border: 0;
+    border-top: 1px solid var(--edge);
+    padding: 0.4rem 0.25rem max(0.4rem, env(safe-area-inset-bottom));
+  }
+  .brand {
+    display: none;
+  }
+  nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+  }
+  nav a {
+    text-align: center;
+    padding: 0.25rem;
+    font-size: 0.9rem;
+  }
+  main {
+    margin: 0;
+    padding: 2rem 1rem 7rem;
+  }
+}
