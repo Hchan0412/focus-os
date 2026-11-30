@@ -178,15 +178,36 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   }
 
   await page.goto("/focus");
+  const startButton = page.getByRole("button", {
+    name: "開始，顯示現在要做的工作",
+  });
+  await expect(startButton).toBeVisible();
+  await expect(page.getByLabel("快速記錄一句話")).toBeVisible();
+  await expect(page.locator("main").getByRole("button")).toHaveCount(2);
+  const captureBox = await page.locator(".quick-capture").boundingBox();
+  const startBox = await startButton.boundingBox();
+  if (!captureBox || !startBox)
+    throw new Error("Quick capture or start button is unavailable");
+  expect(captureBox.y + captureBox.height).toBeLessThan(startBox.y);
+  await expect(
+    page.getByRole("heading", { name: homeworkTitle }),
+  ).not.toBeVisible();
+  await page.screenshot({
+    path: `docs/acceptance/dev-011/focus-start-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await startButton.click();
+  await expect(page.getByLabel("快速記錄一句話")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: homeworkTitle }),
   ).toBeVisible();
-  await expect(page.getByText("本地規則 · 不需 API key")).toBeVisible();
-  await expect(page.getByText("推薦原因")).toBeVisible();
-  await expect(page.getByText("完成條件")).toBeVisible();
-  await expect(page.getByText(/今日可用 60 分鐘/)).toBeVisible();
-  const snapshotText = await page.getByText(/快照 [a-f0-9]{12}/).textContent();
-  expect(snapshotText).toBeTruthy();
+  await expect(page.getByText("建議原因")).toBeVisible();
+  await expect(page.getByText("預計完成時間")).toBeVisible();
+  await expect(page.getByText(/^\d+ 分鐘$/)).toBeVisible();
+  await expect(page.locator("main").getByRole("link")).toHaveCount(1);
+  await expect(page.getByText("完成條件")).toHaveCount(0);
+  await expect(page.getByText(/今日可用/)).toHaveCount(0);
+  await expect(page.getByText("本地規則 · 不需 API key")).toHaveCount(0);
 
   const firstRecommendation = await browserRequest<{
     decision: { id: string; snapshotHash: string };
@@ -201,9 +222,21 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   });
   expect(firstRecommendation.status).toBe(200);
   expect(firstRecommendation.body.data?.result.kind).toBe("recommendation");
-  expect(firstRecommendation.body.data?.result.recommendation?.taskId).toBe(
-    createdTasks[0].id,
+  const recommendedTaskId =
+    firstRecommendation.body.data?.result.recommendation?.taskId;
+  expect(recommendedTaskId).toBe(createdTasks[0].id);
+  if (!recommendedTaskId)
+    throw new Error("Recommendation task was not returned");
+  const detailLink = page.getByRole("link", { name: "查看詳細任務" });
+  await expect(detailLink).toHaveAttribute(
+    "href",
+    `/tasks?taskId=${recommendedTaskId}`,
   );
+  await detailLink.click();
+  await expect(page).toHaveURL(`/tasks?taskId=${recommendedTaskId}`);
+  await expect(page.getByLabel("任務名稱")).toHaveValue(homeworkTitle);
+  await page.goto("/focus");
+  await startButton.click();
 
   const repeatedRecommendation = await browserRequest<{
     decision: { id: string; snapshotHash: string };
@@ -226,12 +259,15 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   );
 
   await page.reload();
+  await expect(startButton).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: homeworkTitle }),
+  ).not.toBeVisible();
+  await startButton.click();
   await expect(
     page.getByRole("heading", { name: homeworkTitle }),
   ).toBeVisible();
-  await expect(page.getByText(snapshotText ?? "")).toBeVisible();
-  await page.getByRole("button", { name: "重新評估" }).click();
-  await expect(page.getByText("相同快照，維持同一推薦。")).toBeVisible();
+  await expect(page.getByText("預計完成時間")).toBeVisible();
 
   const extraTask = await browserRequest<{ id: string; version: number }>(
     page,
@@ -263,6 +299,8 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   expect(stale.body.error?.code).toBe("SNAPSHOT_CHANGED");
 
   await page.goto("/focus");
+  await expect(startButton).toBeVisible();
+  await startButton.click();
   const finalRecommendation = page.locator(
     "article.focus-card.recommendation h2",
   );
@@ -274,6 +312,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
         .join("|"),
     ),
   );
+  await page.waitForTimeout(300);
   await page.addStyleTag({
     content: ".skip { display: none !important; }",
   });
@@ -297,6 +336,8 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
     expect(archived.status).toBe(200);
   }
   await page.reload();
+  await expect(startButton).toBeVisible();
+  await startButton.click();
   await expect(
     page.getByRole("heading", { name: "現在不需要勉強開始" }),
   ).toBeVisible();

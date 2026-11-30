@@ -1,52 +1,37 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
-import { FocusRefresh } from "./focus-refresh";
-
-const riskLabels = {
-  low: "低風險",
-  medium: "需要留意",
-  high: "高風險",
-  overdue: "已過期",
-  unknown: "資料未確定",
-} as const;
-
-function formatDate(localDate: string) {
-  return new Intl.DateTimeFormat("zh-HK", {
-    timeZone: "UTC",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  }).format(new Date(`${localDate}T00:00:00Z`));
-}
-
-function CapacityNotice({ assessment }: { assessment: AssessmentEnvelope }) {
-  const { capacity } = assessment.result;
-  return (
-    <div className={`capacity-notice ${capacity.state}`}>
-      <strong>
-        {capacity.state === "unknown"
-          ? "今日容量未知"
-          : capacity.state === "zero"
-            ? "今日 0 分鐘"
-            : `今日可用 ${capacity.availableMinutes} 分鐘`}
-      </strong>
-      <span>{capacity.assumption}</span>
-    </div>
-  );
-}
+import { QuickCapture } from "./quick-capture";
 
 export function FocusCard({
   assessment,
-  device,
   loadError,
-  timezone,
 }: {
   assessment: AssessmentEnvelope | null;
-  device: "mac" | "iphone" | "ipad";
   loadError?: string;
-  timezone: string;
 }) {
+  const [started, setStarted] = useState(false);
+
+  if (!started)
+    return (
+      <section className="focus-home" aria-labelledby="focus-start-title">
+        <h1 className="visually-hidden" id="focus-start-title">
+          專注
+        </h1>
+        <QuickCapture />
+        <button
+          className="focus-start-button"
+          type="button"
+          onClick={() => setStarted(true)}
+          aria-label="開始，顯示現在要做的工作"
+        >
+          <span className="focus-play-icon" aria-hidden="true" />
+        </button>
+      </section>
+    );
+
   if (!assessment || loadError)
     return (
       <article aria-labelledby="focus-error-title" className="focus-card error">
@@ -56,60 +41,49 @@ export function FocusCard({
           {loadError ?? "無法讀取推薦。你的任務與容量仍保存在伺服器。"}
         </p>
         <div className="actions">
-          <Link className="secondary-button" href="/tasks">
-            查看任務
-          </Link>
-          <Link className="secondary-button" href="/capacity">
-            檢查容量
+          <Link className="primary-link" href="/focus">
+            再試一次
           </Link>
         </div>
       </article>
     );
 
   const { result } = assessment;
+
   return (
-    <div className="focus-stack">
+    <section className="focus-result" aria-live="polite">
       <article
         aria-labelledby="focus-card-title"
-        className={`focus-card ${result.kind}`}
+        className={`focus-card focus-result-card ${result.kind}`}
       >
-        <div className="card-topline">
-          <p className="card-kicker">
-            {result.kind === "recommendation" ? "現在最適合的一項" : "今日評估"}
-          </p>
-          <span className="source-badge">本地規則 · 不需 API key</span>
-        </div>
-
         {result.kind === "recommendation" && (
           <>
+            <p className="eyebrow">現在做這個</p>
             <h2 id="focus-card-title">{result.recommendation.taskTitle}</h2>
-            <p className="lead">{result.recommendation.nextAction}</p>
-            <dl className="focus-details">
+            <dl className="focus-summary">
               <div>
-                <dt>推薦原因</dt>
+                <dt>建議原因</dt>
                 <dd>{result.recommendation.reason}</dd>
               </div>
               <div>
-                <dt>建議時間</dt>
+                <dt>預計完成時間</dt>
                 <dd>{result.recommendation.suggestedMinutes} 分鐘</dd>
               </div>
-              <div>
-                <dt>完成條件</dt>
-                <dd>{result.recommendation.completionCriteria}</dd>
-              </div>
-              <div>
-                <dt>期限風險</dt>
-                <dd>{riskLabels[result.recommendation.riskLevel]}</dd>
-              </div>
             </dl>
-            <p className="assumption-note">
-              {result.recommendation.assumptions.join(" ")}
-            </p>
+            <Link
+              className="primary-link focus-detail-link"
+              href={`/tasks?taskId=${encodeURIComponent(
+                result.recommendation.taskId,
+              )}`}
+            >
+              查看詳細任務
+            </Link>
           </>
         )}
 
         {result.kind === "no_action" && (
           <>
+            <p className="eyebrow">目前狀態</p>
             <h2 id="focus-card-title">現在不需要勉強開始</h2>
             <p className="lead">{result.reason}</p>
           </>
@@ -117,6 +91,7 @@ export function FocusCard({
 
         {result.kind === "needs_context" && (
           <>
+            <p className="eyebrow">需要補充資料</p>
             <h2 id="focus-card-title">需要補一項資料</h2>
             <p className="lead">{result.reason}</p>
             <p>{result.question}</p>
@@ -125,6 +100,7 @@ export function FocusCard({
 
         {result.kind === "tradeoffs" && (
           <>
+            <p className="eyebrow">需要取捨</p>
             <h2 id="focus-card-title">需要由你決定取捨</h2>
             <p className="lead">{result.reason}</p>
             <ul className="tradeoff-list">
@@ -138,36 +114,7 @@ export function FocusCard({
             </ul>
           </>
         )}
-
-        <CapacityNotice assessment={assessment} />
-
-        <div className="actions">
-          <Link className="primary-link" href="/tasks">
-            查看任務與期限
-          </Link>
-          <Link className="secondary-button" href="/capacity">
-            更新今日容量
-          </Link>
-          <FocusRefresh
-            device={device}
-            expectedSnapshot={assessment.decision.snapshotHash}
-          />
-        </div>
       </article>
-
-      <section className="assessment-meta" aria-label="評估資訊">
-        <p>
-          <strong>{formatDate(assessment.assessment.localDate)}</strong>
-          <span>時區：{timezone}</span>
-        </p>
-        <p>
-          <span>
-            快照 {assessment.decision.snapshotHash.slice(0, 12)} · 演算法
-            dde-1.0.0
-          </span>
-          <span>重新整理相同快照會保留同一個決策。</span>
-        </p>
-      </section>
-    </div>
+    </section>
   );
 }

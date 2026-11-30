@@ -5,8 +5,13 @@ import {
 import { requireOwner } from "@/server/auth/session";
 import { taskDto } from "@/server/repositories/rows";
 
-export default async function Tasks() {
+export default async function Tasks({
+  searchParams,
+}: {
+  searchParams: Promise<{ taskId?: string | string[] }>;
+}) {
   const { client, timezone } = await requireOwner();
+  const requestedTaskId = (await searchParams).taskId;
   const [taskResult, dependencyResult] = await Promise.all([
     client
       .from("tasks")
@@ -45,6 +50,9 @@ export default async function Tasks() {
         initialTasks={tasks}
         initialDependencies={dependencies}
         initialLoadError={initialLoadError}
+        initialSelectedTaskId={
+          typeof requestedTaskId === "string" ? requestedTaskId : undefined
+        }
         timezone={timezone ?? "UTC"}
       />
     </>

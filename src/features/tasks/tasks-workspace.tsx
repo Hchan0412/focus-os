@@ -52,6 +52,7 @@ type TasksWorkspaceProps = {
   initialTasks: TaskView[];
   initialDependencies: TaskDependencyView[];
   initialLoadError?: string;
+  initialSelectedTaskId?: string;
   timezone: string;
 };
 
@@ -196,6 +197,7 @@ export function TasksWorkspace({
   initialTasks,
   initialDependencies,
   initialLoadError,
+  initialSelectedTaskId,
   timezone,
 }: TasksWorkspaceProps) {
   const [tasks, setTasks] = useState(initialTasks);
@@ -208,7 +210,12 @@ export function TasksWorkspace({
       ]),
     ),
   );
-  const [selectedId, setSelectedId] = useState(initialTasks[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState(() =>
+    initialSelectedTaskId &&
+    initialTasks.some((task) => task.id === initialSelectedTaskId)
+      ? initialSelectedTaskId
+      : (initialTasks[0]?.id ?? null),
+  );
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [commitmentFilter, setCommitmentFilter] = useState("");

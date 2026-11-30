@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("DEV-006 captures, persists, classifies and confirms an inbox item", async ({
+test("DEV-006 captures on focus, persists, classifies and confirms in inbox", async ({
   page,
 }, info) => {
   await page.goto("/login");
@@ -14,20 +14,18 @@ test("DEV-006 captures, persists, classifies and confirms an inbox item", async 
     await page.waitForURL(/\/focus$/);
   }
 
-  await page.goto("/inbox");
-  await expect(
-    page.getByRole("heading", { name: "一句話收進收件匣" }),
-  ).toBeVisible();
-  await expect(page.getByText("不需要 AI 或日曆授權")).toBeVisible();
-
+  await page.goto("/focus");
   const suffix = crypto.randomUUID();
   const rawText = `E2E 快速記錄 ${suffix}`;
   const taskTitle = `E2E 收件匣任務 ${suffix}`;
   const startedAt = Date.now();
-  await page.getByLabel("一句話記錄").fill(rawText);
-  await page.getByRole("button", { name: "保存原文" }).click();
-  await expect(page.getByText(/原文已保存（.*秒）/)).toBeVisible();
+  await page.getByLabel("快速記錄一句話").fill(rawText);
+  await page.getByRole("button", { name: "記下" }).click();
+  await expect(page.getByText("已記下，稍後可在收件匣整理。")).toBeVisible();
   expect(Date.now() - startedAt).toBeLessThan(15_000);
+  await page.getByRole("link", { name: "前往收件匣" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByLabel("快速記錄一句話")).toHaveCount(0);
 
   await page.reload();
   const item = page.locator("article").filter({ hasText: rawText });

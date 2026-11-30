@@ -78,8 +78,6 @@ export function InboxWorkspace({
   timezone,
 }: InboxWorkspaceProps) {
   const [items, setItems] = useState(initialItems);
-  const [rawText, setRawText] = useState("");
-  const [saving, setSaving] = useState(false);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [kindDrafts, setKindDrafts] = useState<Record<string, InboxKind>>({});
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -102,45 +100,6 @@ export function InboxWorkspace({
     setItems((current) =>
       current.map((item) => (item.id === updated.id ? updated : item)),
     );
-  }
-
-  async function capture(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = rawText;
-    if (!text.trim() || saving) return;
-    const startedAt = performance.now();
-    setSaving(true);
-    setFeedback(null);
-    try {
-      const item = await apiRequest<InboxItemView>("/api/v1/inbox", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: JSON.stringify({ rawText: text, kind: "unsorted" }),
-      });
-      setItems((current) => [
-        item,
-        ...current.filter((entry) => entry.id !== item.id),
-      ]);
-      setRawText("");
-      const seconds = ((performance.now() - startedAt) / 1_000).toFixed(1);
-      setFeedback({
-        type: "success",
-        message: `原文已保存（${seconds} 秒）。可以繼續記錄下一句。`,
-      });
-    } catch (error) {
-      setFeedback({
-        type: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "未能保存，文字仍保留在輸入框。",
-      });
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function classify(item: InboxItemView) {
@@ -237,45 +196,6 @@ export function InboxWorkspace({
 
   return (
     <div className="inbox-workspace">
-      <section className="capture-panel" aria-labelledby="capture-heading">
-        <div>
-          <p className="eyebrow">先記下，不用整理</p>
-          <h2 id="capture-heading">一句話收進收件匣</h2>
-          <p>
-            原文會立即保存。整理與建立任務都是之後的事，不需要 AI 或日曆授權。
-          </p>
-        </div>
-        <form onSubmit={capture} className="capture-form">
-          <label htmlFor="inbox-capture">一句話記錄</label>
-          <textarea
-            id="inbox-capture"
-            name="rawText"
-            value={rawText}
-            onChange={(event) => setRawText(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                (event.metaKey || event.ctrlKey) &&
-                !saving
-              ) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            maxLength={10_000}
-            rows={3}
-            placeholder="例如：星期五前把投影機借用手續辦好"
-            aria-describedby="capture-help"
-          />
-          <div className="capture-actions">
-            <button type="submit" disabled={saving || !rawText.trim()}>
-              {saving ? "保存中…" : "保存原文"}
-            </button>
-            <span id="capture-help">⌘ / Ctrl + Enter 也可保存</span>
-          </div>
-        </form>
-      </section>
-
       <div className="inbox-summary" aria-live="polite">
         <p className="inbox-count">
           <strong>{pendingCount}</strong> 項待整理

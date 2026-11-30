@@ -51,6 +51,17 @@ nav a[aria-current] {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 .skip {
   position: fixed;
   top: -6rem;
@@ -282,6 +293,160 @@ body:not(:has(aside)) main {
 }
 .focus-header {
   max-width: 48rem;
+}
+.focus-home,
+.focus-result {
+  display: grid;
+  min-height: calc(100svh - 12rem);
+  place-items: center;
+}
+.focus-home {
+  align-content: center;
+  justify-items: center;
+  gap: clamp(1.5rem, 5vh, 3rem);
+}
+.quick-capture {
+  display: grid;
+  width: min(100%, 32rem);
+  gap: 0.6rem;
+}
+.quick-capture h2 {
+  margin: 0 0 0.15rem;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+.quick-capture-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  max-width: none;
+  margin: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.quick-capture-form input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding-inline: 0.8rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.05rem;
+}
+.quick-capture-form button {
+  min-width: 5.5rem;
+  min-height: 3.25rem;
+  justify-self: auto;
+  border: 0;
+  border-radius: 0.7rem;
+  padding-inline: 1rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 750;
+}
+.quick-capture-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  border-left: 3px solid var(--accent);
+  padding: 0.55rem 0.8rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: 0.9rem;
+}
+.quick-capture-feedback.error {
+  border-left-color: light-dark(#a33b32, #ffaaa2);
+}
+.quick-capture-feedback p {
+  margin: 0;
+}
+.quick-capture-feedback a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.focus-start-button {
+  display: grid;
+  width: clamp(8rem, 18vw, 11.5rem);
+  min-height: 0;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1.1rem 3rem color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--surface);
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+.focus-play-icon {
+  display: block;
+  width: 35%;
+  aspect-ratio: 0.85;
+  background: currentColor;
+  clip-path: polygon(12% 0, 100% 50%, 12% 100%);
+  transform: translateX(7%);
+}
+.focus-start-button:hover {
+  transform: translateY(-0.2rem) scale(1.03);
+  box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.focus-start-button:active {
+  transform: scale(0.98);
+}
+.focus-result-card {
+  width: min(100%, 48rem);
+  animation: focus-reveal 240ms ease-out both;
+}
+.focus-result-card h2 {
+  max-width: 18ch;
+  margin: 0.45rem 0 1.75rem;
+  font-size: clamp(2.3rem, 6vw, 4.5rem);
+  line-height: 1.08;
+}
+.focus-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(12rem, 0.75fr);
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+  background: var(--edge);
+}
+.focus-summary > div {
+  min-width: 0;
+  padding: 1.2rem 1.35rem;
+  background: var(--surface);
+}
+.focus-summary dt {
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
+.focus-summary dd {
+  margin-top: 0.35rem;
+  font-size: 1.08rem;
+}
+.focus-detail-link {
+  width: 100%;
+  min-height: 3.5rem;
+  margin-top: 1.5rem;
+  font-size: 1.05rem;
+}
+@keyframes focus-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .focus-stack {
   display: grid;
@@ -1173,6 +1338,44 @@ form .capacity-clear {
 }
 
 @media (max-width: 700px) {
+  .focus-home,
+  .focus-result {
+    min-height: calc(100svh - 9rem);
+  }
+  .focus-home {
+    align-content: center;
+    gap: 1.75rem;
+  }
+  .quick-capture {
+    align-self: end;
+  }
+  .quick-capture h2 {
+    font-size: 1rem;
+  }
+  .quick-capture-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.3rem;
+  }
+  .quick-capture-form input {
+    padding-inline: 0.55rem;
+    font-size: 1rem;
+  }
+  .quick-capture-form button {
+    min-width: 4.5rem;
+    padding-inline: 0.75rem;
+  }
+  .focus-start-button {
+    width: 8.75rem;
+  }
+  .focus-result {
+    place-items: start stretch;
+  }
+  .focus-result-card {
+    margin-top: 1rem;
+  }
+  .focus-summary {
+    grid-template-columns: 1fr;
+  }
   .focus-details {
     grid-template-columns: 1fr;
   }
@@ -1187,5 +1390,13 @@ form .capacity-clear {
   .refresh-control,
   .refresh-control button {
     width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-result-card {
+    animation: none;
+  }
+  .focus-start-button {
+    transition: none;
   }
 }

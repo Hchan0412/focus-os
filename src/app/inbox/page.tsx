@@ -18,10 +18,10 @@ export default async function Inbox() {
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">快速捕捉</p>
+        <p className="eyebrow">整理稍後再處理的事</p>
         <h1>收件匣</h1>
         <p className="page-summary">
-          先把原文放下。分類、任務細節或 AI 整理都可以稍後再做。
+          查看從專注頁快速記下的內容，再分類或建立為任務。
         </p>
       </header>
       <InboxWorkspace
