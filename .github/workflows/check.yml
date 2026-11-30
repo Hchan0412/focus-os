@@ -15,4 +15,5 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
+      - run: SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase start --runtime docker > "$RUNNER_TEMP/focus-stack.log"
       - run: pnpm test:e2e

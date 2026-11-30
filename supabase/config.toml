@@ -1,0 +1,11 @@
+project_id = "focus-os"
+
+[auth]
+site_url = "http://localhost:3000"
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+# Keep the email provider enabled for pre-provisioned accounts.
+# The global auth.enable_signup setting disables public registration.
+[auth.email]
+enable_signup = true

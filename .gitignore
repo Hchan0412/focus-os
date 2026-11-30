@@ -7,3 +7,5 @@ test-results/
 playwright-report/
 .DS_Store
 .tools/
+supabase/.temp/
+.pnpm-store/

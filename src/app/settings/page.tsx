@@ -1,0 +1,39 @@
+import { confirmTimezone, signOut } from "@/server/auth/actions";
+import { requireOwner } from "@/server/auth/session";
+import { TimezoneField } from "./timezone-field";
+
+export default async function Settings({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const { user, timezone } = await requireOwner({ allowUnconfirmed: true });
+  const { status } = await searchParams;
+  return (
+    <>
+      <h1>設定</h1>
+      <article>
+        <p>{user.email}</p>
+        <form action={confirmTimezone}>
+          <p>
+            {timezone
+              ? "已確認的時區將用於判斷工作日期。"
+              : "請確認瀏覽器建議的時區，或輸入自己的工作時區。"}
+          </p>
+          <TimezoneField saved={timezone} />
+          {status && (
+            <p role="alert">
+              {status === "invalid"
+                ? "請輸入有效的 IANA 時區名稱。"
+                : "未能完成操作，請再試一次。"}
+            </p>
+          )}
+          <button type="submit">確認時區</button>
+        </form>
+        <form action={signOut}>
+          <button type="submit">登出</button>
+        </form>
+      </article>
+    </>
+  );
+}

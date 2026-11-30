@@ -125,3 +125,31 @@ dd {
     padding: 2rem 1rem 7rem;
   }
 }
+
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 28rem;
+  margin-top: 1.25rem;
+}
+form label {
+  display: grid;
+  gap: 0.35rem;
+}
+form input,
+form button {
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+}
+form button {
+  justify-self: start;
+  background: var(--accent);
+  color: var(--surface);
+}
+
+body:not(:has(aside)) main {
+  max-width: 38rem;
+  margin-inline: auto;
+}

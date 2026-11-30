@@ -12,10 +12,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <a className="skip" href="#main">
           跳到主要內容
         </a>
-        <aside>
-          <strong className="brand">FOCUS OS</strong>
-          <Navigation />
-        </aside>
+        <Navigation />
         <main id="main">{children}</main>
       </body>
     </html>

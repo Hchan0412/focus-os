@@ -1,5 +1,7 @@
 import { FocusCard } from "@/features/focus/focus-card";
-export default function Focus() {
+import { requireOwner } from "@/server/auth/session";
+export default async function Focus() {
+  await requireOwner();
   return (
     <>
       <h1>目前專注</h1>
