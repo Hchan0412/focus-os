@@ -39,6 +39,8 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
 | `GET/PUT/DELETE /api/v1/availability/:localDate` | 讀取、版本化儲存或清除每日容量、可用時段及手動忙碌區間 |
 | `GET/PATCH /api/v1/settings` | 讀取及版本化更新個人設定 |
+| `POST /api/v1/assessments/refresh` | 以目前任務、依賴、容量與裝置重新建立或重用當日評估 |
+| `POST /api/v1/decisions/recommend` | 回傳本地 deterministic 推薦；可帶入 expected snapshot 防止使用過期結果 |
 
 本機 Supabase 啟動後，先套用 migration：
 
@@ -85,6 +87,22 @@ pnpm test:tasks
 ```sh
 pnpm test:capacity
 ```
+
+## DEV-009–011 決策核心與 Focus 首頁
+
+DEV-009 會先排除完成、取消、封存、未承諾、受阻、依賴未完成、尚未到最早開始時間、裝置不符及確認時間不足的工作。受阻或不可執行的工作即使不進入推薦，仍會保留在期限風險摘要。
+
+DEV-010 以剩餘工時、每日容量及真實期限做 deadline-first 模擬，並測試先做候選工作一個 chunk 會否令其他重要承諾由可行變成高風險。風險會保留 `unknown`，空白日曆或未填容量都不會被當成 0 分鐘或 24 小時。排序固定使用風險帶、分數、期限、建立時間及 ID，相同快照會得到相同結果。
+
+DEV-011 以 `(user_id, local_date)` 唯一鍵共用每日評估。相同快照的多個裝置請求會重用同一個 decision；快照改變時才建立新 decision。`/focus` 只呈現一項任務、下一步、理由、建議分鐘、完成條件與容量不確定性，無 DeepSeek API key 仍可使用。
+
+本機 Supabase 套用 migration 後可執行：
+
+```sh
+pnpm test:decision
+```
+
+桌面及手機操作畫面保存在 [`docs/acceptance/dev-011/`](docs/acceptance/dev-011/)。Google Calendar 正式同步、AI 決策與工作 session 仍分別屬 DEV-012 之後及 DEV-018，本節點只使用手動容量與本地規則。
 
 ## DEV-004 Google Calendar PoC
 

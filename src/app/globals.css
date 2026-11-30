@@ -280,6 +280,140 @@ body:not(:has(aside)) main {
   margin: 0;
   font-size: 1.1rem;
 }
+.focus-header {
+  max-width: 48rem;
+}
+.focus-stack {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+}
+.focus-card {
+  position: relative;
+  overflow: hidden;
+}
+.focus-card::after {
+  position: absolute;
+  inset: auto -4rem -5rem auto;
+  width: 14rem;
+  height: 14rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  content: "";
+  pointer-events: none;
+}
+.focus-card.error {
+  border-top-color: light-dark(#a33b32, #ffaaa2);
+}
+.card-topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+.card-kicker,
+.source-badge {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.source-badge {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.focus-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 2rem 0 1rem;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: var(--edge);
+}
+.focus-details > div {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--surface);
+}
+.focus-details dt {
+  margin: 0;
+  font-size: 0.82rem;
+}
+.focus-details dd {
+  margin-top: 0.25rem;
+}
+.capacity-notice {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 1.25rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0.45rem;
+  padding: 0.75rem 0.9rem;
+  background: color-mix(in srgb, var(--surface) 74%, var(--bg));
+}
+.capacity-notice.unknown {
+  border-left-color: light-dark(#8a6424, #f0c66b);
+}
+.capacity-notice.zero {
+  border-left-color: light-dark(#a33b32, #ffaaa2);
+}
+.capacity-notice span,
+.assumption-note {
+  font-size: 0.9rem;
+}
+.assumption-note {
+  opacity: 0.78;
+}
+.refresh-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.refresh-control > span {
+  max-width: 18rem;
+  font-size: 0.88rem;
+}
+.refresh-control button {
+  justify-self: auto;
+}
+.assessment-meta {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem 1rem;
+  border: 1px dashed var(--edge);
+  border-radius: 0.55rem;
+  font-size: 0.86rem;
+}
+.assessment-meta p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  opacity: 0.8;
+}
+.tradeoff-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.tradeoff-list li {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
 .eyebrow {
   margin: 0;
   color: var(--accent);
@@ -1035,5 +1169,23 @@ form .capacity-clear {
   form .capacity-clear {
     width: 100%;
     margin-left: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .focus-details {
+    grid-template-columns: 1fr;
+  }
+  .focus-card h2 {
+    font-size: clamp(1.8rem, 10vw, 2.7rem);
+  }
+  .focus-card .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .focus-card .actions > a,
+  .refresh-control,
+  .refresh-control button {
+    width: 100%;
   }
 }

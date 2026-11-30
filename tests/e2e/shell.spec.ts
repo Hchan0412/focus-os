@@ -13,7 +13,9 @@ test("DEV-002 owner login, timezone, responsive navigation and logout", async ({
   await page.getByLabel("工作時區").fill("America/New_York");
   await page.getByRole("button", { name: "確認時區" }).click();
   await expect(page).toHaveURL(/\/focus$/);
-  await expect(page.getByText("示範資料")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "目前專注", exact: true }),
+  ).toBeVisible();
   const box = await page.locator("aside").boundingBox();
   const viewport = page.viewportSize();
   if (!box || !viewport)
