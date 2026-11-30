@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { confirmTimezone, signOut } from "@/server/auth/actions";
 import { requireOwner } from "@/server/auth/session";
 import { TimezoneField } from "./timezone-field";
@@ -30,6 +31,15 @@ export default async function Settings({
           )}
           <button type="submit">確認時區</button>
         </form>
+        <div className="settings-capacity-link">
+          <div>
+            <h2>輸入工作容量</h2>
+            <p>設定每日分鐘、可用時段及手動忙碌區間；不需要日曆授權。</p>
+          </div>
+          <Link className="primary-link" href="/capacity">
+            開啟容量頁
+          </Link>
+        </div>
         <form action={signOut}>
           <button type="submit">登出</button>
         </form>

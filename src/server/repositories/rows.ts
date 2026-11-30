@@ -112,6 +112,10 @@ export function availabilityDto(row: DatabaseRow) {
       row,
       "available_windows",
     ),
+    manualBusyIntervals: value<Array<Record<string, unknown>> | null>(
+      row,
+      "manual_busy_intervals",
+    ),
     source: value<string>(row, "source"),
     confidence: value<string>(row, "confidence"),
     createdAt: value<string>(row, "created_at"),

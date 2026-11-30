@@ -240,18 +240,62 @@ export const availabilityWindow = z
     "可用時段結束時間必須晚於開始時間",
   );
 
+export const manualBusyInterval = z
+  .object({
+    startsAt: isoDateTime,
+    endsAt: isoDateTime,
+    label: nullableText(100),
+  })
+  .strict()
+  .refine(
+    ({ startsAt, endsAt }) => new Date(endsAt) > new Date(startsAt),
+    "忙碌區間結束時間必須晚於開始時間",
+  );
+
 export const availabilityUpsert = z
   .object({
     timezone,
     plannedMinutes: z.number().int().min(0).max(1_440).nullable().default(null),
     windows: z.array(availabilityWindow).max(48).nullable().default(null),
+    manualBusyIntervals: z
+      .array(manualBusyInterval)
+      .max(48)
+      .nullable()
+      .default(null),
     expectedVersion: expectedVersion.optional(),
   })
   .strict()
-  .refine(
-    ({ plannedMinutes, windows }) => plannedMinutes != null || windows != null,
-    "每日容量或可用時段至少需要提供一項；未知容量不可用空白送出",
-  );
+  .superRefine(({ plannedMinutes, windows, manualBusyIntervals }, context) => {
+    if (
+      plannedMinutes == null &&
+      !(windows?.length ?? 0) &&
+      !(manualBusyIntervals?.length ?? 0)
+    )
+      context.addIssue({
+        code: "custom",
+        message: "每日容量、可用時段或手動忙碌區間至少需要提供一項",
+      });
+
+    if (windows) {
+      const ordered = windows
+        .map((window) => ({
+          startsAt: Date.parse(window.startsAt),
+          endsAt: Date.parse(window.endsAt),
+        }))
+        .sort((left, right) => left.startsAt - right.startsAt);
+      if (
+        ordered.some(
+          (window, index) =>
+            index > 0 && window.startsAt < ordered[index - 1].endsAt,
+        )
+      )
+        context.addIssue({
+          code: "custom",
+          path: ["windows"],
+          message: "可用時段不可重疊，請先合併重疊時段",
+        });
+    }
+  });
 
 export const profilePatch = z
   .object({

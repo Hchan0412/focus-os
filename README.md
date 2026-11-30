@@ -1,6 +1,6 @@
 # FOCUS OS
 
-目前已提供響應式專注首頁、個人登入、快速收件匣及任務管理。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
+目前已提供響應式專注首頁、個人登入、快速收件匣、任務管理及手動工作容量。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
 
 ## 本機開發
 
@@ -37,7 +37,7 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | `GET /api/v1/tasks` | 分頁、文字、狀態、承諾及封存篩選 |
 | `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
-| `PUT /api/v1/availability/:localDate` | 版本化儲存每日容量／可用時段 |
+| `GET/PUT/DELETE /api/v1/availability/:localDate` | 讀取、版本化儲存或清除每日容量、可用時段及手動忙碌區間 |
 | `GET/PATCH /api/v1/settings` | 讀取及版本化更新個人設定 |
 
 本機 Supabase 啟動後，先套用 migration：
@@ -73,6 +73,18 @@ pnpm test:tasks
 ```
 
 桌面及手機操作畫面保存在 [`docs/acceptance/dev-007/`](docs/acceptance/dev-007/)。每日容量表單仍留在 DEV-008。
+
+## DEV-008 手動工作容量
+
+`/capacity` 可輸入每日可工作分鐘、明確可用時段及手動忙碌區間；不需要 Google Calendar 授權。留空代表容量未知，`0` 分鐘代表使用者明確表示當天沒有可工作容量，兩者不會混用。可用時段重疊時先合併，同一分鐘只計算一次；忙碌區間會從時段預覽中扣除。
+
+容量寫入沿用 `Idempotency-Key` 與 `expectedVersion`。同一天重複提交會回傳原結果，舊版本回 `409 VERSION_CONFLICT`；清除紀錄後回到未知狀態。手動忙碌區間以獨立欄位保存，不會偽裝成可用時段。
+
+本機 Supabase 套用 migration 後可執行：
+
+```sh
+pnpm test:capacity
+```
 
 ## DEV-004 Google Calendar PoC
 

@@ -27,6 +27,7 @@ export const config = {
     "/focus",
     "/inbox",
     "/tasks",
+    "/capacity",
     "/overview",
     "/settings",
     "/dev/google-calendar-poc",
