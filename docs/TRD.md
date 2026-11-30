@@ -1,8 +1,8 @@
 # FOCUS OS — Web-first Technical Requirements Document
 
-- Version: 2.0
+- Version: 2.1
 - Date: 2026-11-30
-- Status: 開發基準（未實作、未通過整合測試）
+- Status: 開發基準（DEV-004 Google Calendar PoC 已完成；正式整合尚未開始）
 - Audience: Coding Agent / 開發者 / 產品擁有人
 - Suggested repository path: `docs/TRD.md`
 - Language: 繁體中文；程式識別符使用英文
@@ -36,7 +36,7 @@
 | FR-09 | 工作階段長度由 AI 按工作類型及情境建議；非強制停止。 |
 | FR-10 | 提供 1–5 分鐘微型行動及明確完成條件。 |
 | FR-11 | 保存實際工時，修正低估及剩餘工作量。 |
-| FR-12 | 整合 Apple Calendar，只讀取必要時間資訊；不修改行程。 |
+| FR-12 | 透過 Google Calendar API v3 及 OAuth 2.0 整合主要 Google 日曆，優先以 FreeBusy 只讀取選定日曆的忙碌時段；不新增、修改或刪除行程。 |
 | FR-13 | 跨裝置資料一致，避免重複工時及相互衝突的活躍工作階段。 |
 | FR-14 | 不安排興趣及娛樂時間；不把日曆空白當成工作容量。 |
 | FR-15 | 先個人使用，保留將來公開的安全架構。 |
@@ -56,6 +56,7 @@ MVP 完整版須涵蓋 FR-01 至 FR-15；允許先完成不連日曆的核心 al
 | Sync | Supabase Realtime 作為失效通知；重新取得伺服器權威資料 |
 | Validation | Zod（API、AI、環境變數），資料庫 constraints |
 | AI | DeepSeek API，透過可替換 AIProvider adapter |
+| Calendar | Google Calendar API v3、OAuth 2.0、FreeBusy API；多日曆與用戶選擇來源；server-only credentials；保留 CalendarProvider adapter |
 | Offline | Service Worker 靜態 shell；IndexedDB 最小快取及待上傳 inbox；非完整 local-first |
 | Deployment | Vercel HTTPS + Supabase；dev/staging/prod 隔離 |
 | Testing | Vitest、Playwright、Supabase 本地整合測試；真實 Safari 裝置驗收 |
@@ -73,7 +74,9 @@ flowchart TD
   E --> G[DeepSeek adapter]
   E --> H[Calendar adapter]
   F -. Realtime invalidation .-> A
-  H --> I[Shortcuts busy intervals / manual / CalDAV candidate]
+  H --> I[Google Calendar API v3 / FreeBusy]
+  H --> J[Selected busy intervals / manual availability]
+  H -. frozen fallback / future .-> K[Shortcuts legacy / iCloud CalDAV future]
 ```
 
 Cloud-first：資料庫為權威來源，非先前 SwiftData local-first 方案。無網絡時仍可讀最後推薦、手動記錄待辦及使用純函式基本排序（有快取時），但不能宣稱即時同步或完整離線能力。服務端不可用時不開啟跨裝置正式 session；可保存待確認的本地工時草稿。
@@ -138,8 +141,9 @@ Focus state machine: `loading -> recommendation | no_action | needs_context | tr
 | decision_events | decision_id, event_type, reason_code, note, requested_task_id, confirmed_at |
 | daily_assessments | local_date, timezone, snapshot_hash, capacity_summary jsonb, risk_summary jsonb, generated_at；unique user/date |
 | availability_days | local_date, timezone, planned_minutes nullable, available_windows jsonb nullable, source, confidence；unique user/date |
-| calendar_busy_intervals | source_id, external_key, starts_at, ends_at, all_day, snapshot_id；unique source/key |
-| calendar_sources | kind, status, last_success_at, last_attempt_at, coverage_start, coverage_end, error_code；不存明文密碼 |
+| calendar_connections | provider, external_account_ref, granted_scopes, token_ciphertext, token_iv, token_tag, key_version, access_token_expires_at, status, last_refreshed_at, revoked_at；refresh token 僅加密保存 |
+| calendar_sources | connection_id, provider, external_calendar_id, display_name, timezone, access_role, is_selected, status, last_success_at, last_attempt_at, coverage_start, coverage_end, error_code；unique user/provider/external calendar |
+| calendar_busy_intervals | source_id, snapshot_id, starts_at, ends_at, all_day nullable；provider 無法辨識時不得虛構 all-day 標誌 |
 | estimation_profiles | category, sample_count, factor, calculated_at；unique user/category |
 | tradeoff_proposals | decision_id, snapshot_hash, options jsonb, selected_option_id, status, resolved_at |
 | mutation_receipts | mutation_id, request_hash, response jsonb, expires_at；unique user/mutation_id |
@@ -179,8 +183,14 @@ Base `/api/v1`；JSON UTF-8；使用者身份由可信 session 取得，不採�
 | POST /tasks/:id/micro-actions | context；返回小步驟草稿 |
 | POST /tradeoffs/:id/select | optionId, expectedSnapshot；僅保存選擇與待辦草稿，不改承諾 |
 | PUT /availability/:localDate | plannedMinutes?, windows?, timezone, expectedVersion? |
-| POST /calendar/ingest | authenticated source snapshot，見第 9 節 |
-| GET /calendar/status | freshness、coverage、source errors |
+| POST /calendar/google/connect | 由已驗證的 FOCUS session 建立 Google OAuth 授權；獨立於 Supabase 登入 |
+| GET /calendar/google/callback | 驗證 state、交換授權碼並安全保存 refresh token；不得以此登入 FOCUS |
+| GET /calendar/google/sources | 列出可選 Google 日曆及目前選擇；不讀取行程內容 |
+| PUT /calendar/google/sources | 更新用戶選擇的同步來源；使用 versioned update |
+| POST /calendar/google/sync | 手動或按需 FreeBusy 同步；合併重複請求並更新同步狀態 |
+| DELETE /calendar/google/connection | 撤銷 Google 授權並刪除伺服器端 tokens |
+| POST /calendar/ingest | 僅供凍結的 Shortcuts legacy fallback；預設停用，不作新整合路徑 |
+| GET /calendar/status | provider、lastSuccessAt、freshness、coverage、sync state、source errors 及 reauthorizationRequired |
 | GET /overview | capacity、risk、uncertainty |
 | GET/PATCH /settings | profile / validated preferences |
 | GET /export | authenticated JSON export |
@@ -309,39 +319,76 @@ If essential context is missing, identify only the necessary missing field.
 - Supabase Realtime 只作更新提示；初次、visibilitychange、reconnect 及衝突後重新 GET bootstrap。所有 session 寫入使用 DB transaction/唯一索引；第二台裝置發現 active session 顯示恢復或明確接管，不另起計時。接管須更新 device_id/version；舊裝置更新回 409。離線不能保證全球鎖，故不允許離線正式 start。
 - Web Push 非核心依賴，延後至基本 PWA 穩定；iOS 安裝與權限條件、通知遞送不保證，不能作截止提醒唯一機制。預設只提示重大風險；不推送休息時的催促。
 
-## 9. Apple Calendar integration（SPIKE）
+## 9. Google Calendar integration（PRIMARY / SPIKE FIRST）
 
-純瀏覽器無 EventKit 存取。優先進行 Apple Shortcuts → HTTPS busy interval snapshot 的個人版實機測試；手動輸入工作容量從第一階段可用。CalDAV 為備選，不假設能讀取 Apple Calendar 中所有來源。不得要求 Apple Account 主密碼。
+Google Calendar API v3 是主要日曆來源。使用者可在 Mac 及 iPhone 的 Apple Calendar 加入同一個 Google 帳戶，方便在裝置查看行程；FOCUS OS 的伺服器仍直接讀取 Google 雲端資料，不依賴 Apple Calendar 或 EventKit。Apple Calendar 是否有該行程不改變 Google 端的事實來源。
 
-### 9.1 Adapter
+### 9.1 最小權限與 provider contract
 
-`CalendarProvider.getBusyIntervals(userId, from, to)` returns intervals、coverage、lastSuccessAt、status、confidence。Provider 實作 `ManualAvailabilityProvider`、`ShortcutSnapshotProvider`；`CalDAVProvider` 僅 spike 通過才建立。資料來源並存時先合併重疊 intervals。只匯入選定日曆的忙碌起迄、必要的 allDay/busy 標誌、匿名 event key；不要上傳標題、地點、與會者或備註。由捷徑端按日曆與日期範圍過濾；全天事件及標為 free 的事件按使用者設定處理。
+`CalendarProvider.getBusyIntervals(userId, from, to)` returns intervals、coverage、lastSuccessAt、status、confidence 及 provider errors。正式 provider 為 `GoogleCalendarProvider`；`ManualAvailabilityProvider` 保持可獨立使用。`ShortcutSnapshotProvider` 凍結為 legacy fallback，不再新增功能或進行真機驗收；`CalDAVProvider` 只列為未來 iCloud 相容候選，未經獨立 spike 前不得宣稱支援。
 
-```json
-{
-  "schemaVersion": 1,
-  "snapshotId": "client-generated-uuid",
-  "timezone": "America/Los_Angeles",
-  "coverageStart": "2026-11-30T08:00:00Z",
-  "coverageEnd": "2026-12-14T08:00:00Z",
-  "generatedAt": "2026-11-30T18:00:00Z",
-  "intervals": [{"key": "opaque-event-occurrence-id", "start": "2026-11-30T20:00:00Z", "end": "2026-11-30T22:00:00Z", "allDay": false}]
-}
-```
+Google OAuth 預設只要求：
 
-`POST /calendar/ingest` 使用可撤銷、限定日曆上傳用途的高熵 bearer token；只保存 hash，綁定 user/source，限速、限制 payload（暫定 1 MB / 5000 intervals），不得放 URL 或 log。一般 cookie API 與此 token 分離。完整 snapshot 成功驗證後原子替換同來源覆蓋範圍內的舊資料，拒絕過舊 snapshot，支援空 snapshot 清除取消事件。重試不得重複資料。部分失敗不可刪除既有有效資料。
+- `https://www.googleapis.com/auth/calendar.freebusy`：查詢使用者有權存取的日曆忙碌時段。
+- `https://www.googleapis.com/auth/calendar.calendarlist.readonly`：列出可選日曆供用戶勾選同步來源。
 
-### 9.2 Spike acceptance
+不得要求 `calendar`、`calendar.events`、`calendar.events.readonly` 或任何寫入 scope，除非未來有經擁有人批准的新需求。FreeBusy 請求使用 `POST https://www.googleapis.com/calendar/v3/freeBusy`，只保存選定日曆的忙碌起迄；不得保存或傳送行程標題、地點、說明、與會者或附件。
 
-在 Mac 和 iPhone 實測 Apple Shortcuts 的日曆讀取與 HTTP 上傳；測試選定 iCloud/其他帳戶、重複事件實例、跨日與 DST、全天事件、取消、空 snapshot、權限撤銷、離線與手動觸發。確認使用者可接受的觸發方式；不能承諾每次開 PWA 自動啟動捷徑。暫定超過 24 小時標記 stale、範圍不足標記 incomplete；使用者可手動同步。成功標準：固定行程正確反映，且只傳必要欄位；兩台裝置讀到同一份 server snapshot。
+### 9.2 OAuth 與憑證
 
-如果捷徑不足：評估 CalDAV discovery、app-specific password/Apple 支援的授權、TLS、事件解析/重複規則、撤銷與加密秘密管理。僅允許可信 provider host，不開放任意 URL（SSRF）。不得儲存明文密碼或把憑證送到模型。未實測前不承諾 iCloud 或其他日曆來源相容性。若兩者皆不可行，保留手動工作容量及忙碌區間，向擁有人報告缺口，不悄悄宣稱日曆已整合。
+- Google 授權與 FOCUS OS 的 Supabase 登入完全獨立。Google OAuth 不得建立、取代或升級 FOCUS session；授權開始時必須由已驗證的 FOCUS session 建立短效、單次、伺服器端 `state → user` 交易，callback 以該交易綁定發起者，不依賴跨站 POST 的 session cookie。
+- 授權流程使用隨機、短效、單次使用的 `state`；若採用 PKCE，必須在伺服器端短暫保存 `code_verifier` 並於 callback 比對。Authorized redirect URI 必須與 Google Cloud Console 設定完全一致。
+- 初始授權使用 `access_type=offline`；需要確保取得 refresh token 時使用 `prompt=consent`。不得把 access token、refresh token、client secret 或 authorization code 放進前端、URL、Cookie、log、錯誤訊息或 AI prompt。
+- Refresh token 使用伺服器端信封加密（建議 AES-256-GCM，密鑰由部署環境管理），資料庫只保存密文、nonce/tag 與 key version。Access token 只作短期使用，優先保存於記憶體或加密短期儲存。
+- 每次 Google API 呼叫前檢查 access token 是否接近到期；需要時以 refresh token 更新，並處理網路失敗、併發更新與 `invalid_grant`。`invalid_grant` 標記需要重新授權，不得無限期重試。
+- OAuth consent screen 為 Testing 狀態的外部應用可能使 refresh token 於 7 日後失效；授權失效必須反映為可見狀態，不能假裝同步成功。
+- 撤銷連接時先呼叫 Google token revocation、清除加密 tokens，再把 connection 標記 revoked。Google token、Supabase session、Apple 裝置登入憑證不得共用或互相代替。
+
+### 9.3 FreeBusy、多日曆與時間處理
+
+- 用戶可在 `/settings` 選擇多個 Google 日曆作為同步來源；伺服器保存 external calendar ID、顯示名稱、時區、access role 及 selected 狀態。
+- FreeBusy 每次最多查詢 50 個日曆。來源超過 50 個時分批查詢；任何批次失敗都不得把該批來源視為空閒。部分失敗時保留該來源最近一次成功資料，但標記 stale，不得原子覆蓋成不完整快照。
+- `timeMin`、`timeMax` 使用 RFC3339，帶明確 UTC offset；`timeZone` 使用用戶確認的 IANA timezone。伺服器以 UTC 保存瞬間時間，顯示與每日界線依 profile timezone 計算，DST 不得造成重複或遺失時段。
+- FreeBusy 已展開週期性行程；重複實例、跨日行程及全天忙碌時段以回傳的 busy intervals 納入容量計算。FreeBusy 不提供事件是否為全天或事件 identity，因此 `all_day` 保存 `null`，不得根據時長猜測或聲稱知道事件類型。
+- 多日曆及跨來源的重疊或相接忙碌時段先合併後再做容量計算，同一分鐘不得重複扣除。空閒日曆只表示該來源當下沒有 busy interval，不表示使用者有 24 小時工作容量。
+- 同步結果包含 provider、source IDs、coverage、generatedAt、lastSuccessAt、status、confidence 與 errors；決策 snapshot 必須可追溯當次使用的 coverage 及資料新鮮度。
+
+### 9.4 同步觸發與失敗行為
+
+- 每日首次開啟 FOCUS OS 時，若該 local date 尚無成功同步，觸發背景同步；同一 user/date 的併發請求應合併。
+- 用戶可在設定手動同步；推薦前按需重新取得最新資料時，必須有短效 cache 與單飛（single-flight）機制，避免每次重整都重複呼叫 Google。
+- 未來可加入伺服器定期同步。Vercel Hobby 的 cron job 最少間隔為每日一次，且可能延遲約 59 分鐘；因此排程只作背景補同步，不能成為「首次開啟」或按需更新的唯一機制。需要更頻繁或較準時的排程時，須先確認方案限制及成本。
+- UI 顯示 `lastSuccessAt`、同步中、stale、coverage incomplete、部分來源失敗及需要重新授權。不得只以色點表示狀態。
+- Google 授權失效、限流、網絡錯誤或 FreeBusy 部分失敗不得阻止收件匣、任務管理、手動容量及本地 deterministic 推薦。推薦必須清楚標示日曆資料未知或 stale，不可把失敗解讀為沒有行程。
+- 同步到點不強制更換正在進行的工作；資料更新只觸發風險重算及提示，仍遵守 FR-06 與使用者確認邊界。
+
+### 9.5 Legacy Shortcuts 與未來 provider
+
+- `POST /calendar/ingest`、既有 Shortcuts snapshot 格式及接收器只保留作 legacy fallback，預設停用。暫停新增功能、雙裝置測試及為 Shortcuts 建立新的 Vercel Automation Bypass Secret。
+- 已建立的 Automation Bypass Secret 必須先核對是否被其他部署或自動化使用；若只用於已暫停的 Shortcuts 測試，應在最後一次驗證後撤銷，再以舊標頭確認存取被拒或導向登入。
+- 未來 iCloud CalDAV 只以獨立 `CalDAVProvider` 實作；不得把 Apple Account 主密碼、app-specific password 或 EventKit 假設帶入 Google provider。
+
+### 9.6 Google Calendar PoC acceptance
+
+正式資料庫、OAuth routes、設定 UI 或決策整合前，先在受控環境完成最小 PoC：
+
+1. 使用 Google Cloud Console 建立 Web OAuth client、啟用 Calendar API，加入精確的 callback URI 及測試使用者；只同意兩個最小 scopes。
+2. 完成授權碼交換，取得並驗證 refresh token；不得輸出或保存明文 token 到 Git、log 或前端。
+3. 列出至少兩個可選 Google 日曆，由用戶明確選擇來源，再以 FreeBusy 取得至少兩種重疊及週期性行程。
+4. 驗證全天忙碌時段、跨日、DST、重疊合併及部分日曆失敗；不得從 FreeBusy 推測不存在的 event metadata。
+5. 讓 access token 更新流程實際執行一次，並以更新後的 token 再次完成 FreeBusy 查詢。
+6. 撤銷或模擬失效授權，確認得到明確 reauthorization 狀態，而且核心推薦仍可使用手動容量。
+7. 從 Mac 與 iPhone 的 FOCUS OS 介面讀到同一份伺服器權威結果；Apple Calendar 端加入 Google 帳戶只作裝置顯示驗證。
+
+PoC 全部通過前，不得宣稱 FR-12 已完成，也不得把 Google provider 接成正式預設資料來源。
 
 ## 10. Security, privacy, deployment
 
 - 所有表開啟 RLS；SELECT/INSERT/UPDATE/DELETE 分別限制 `auth.uid() = user_id`（INSERT/UPDATE 包含 WITH CHECK）。不允許跨帳戶關聯。使用 authenticated user client；service-role 只限經審查的必要後端操作，不可送到瀏覽器。RPC 預設 security invoker；若必須 definer，鎖定 search_path、最小 grant、明確檢查身份。
 - 個人版關閉公開註冊，限制帳戶；SSR cookie auth 使用官方方案，HTTPS/Secure/SameSite 合理配置；可變更請求檢查 Origin/CSRF，禁止任意 CORS。權限在每次 server request 驗證，不依靠 UI 隱藏。
 - 防 XSS：React 純文字 render，不信任模型 HTML/Markdown；連結協定 allowlist；設定 CSP、frame-ancestors、Referrer-Policy 等；不記錄 API key、cookie、token、行程原文。Prompt injection 防護不是授權機制，AI 無寫入權限。
+- Google OAuth client secret 及 token encryption key 只存在 server env；refresh token 只可密文落地，access token 不得持久化到 browser storage。OAuth state、authorization code、access token、refresh token 及 client secret 均不得出現在 log、analytics、support payload 或 DeepSeek request。
+- Google Calendar provider 只暴露最小 FreeBusy 介面，不實作 events insert/patch/delete。不得為 Shortcuts 新增 Vercel Automation Bypass Secret；既有 secret 按第 9.5 節核對用途及安全撤銷。
 - DeepSeek、Supabase、Vercel 均可能處理私人資料；首次 AI 使用顯示告知與選擇。預設不送日曆原文、客戶文件或帳戶憑證。公開前核對當時資料保留、地域、私隱政策及法律要求。資料 export、account delete、備份保留期與復原流程須文件化；刪除不能宣稱備份即時消失。
 - DB migrations 先本地及 staging 驗證；禁止直接破壞 production schema。備份/復原演練、預覽環境不連 production DB；使用 feature flags 控制 AI/calendar beta。個人版不必付費升級，按實際使用量評估供應商費用，不保證免費。
 
@@ -356,6 +403,11 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 APP_ORIGIN=
 AI_ENABLED=true
 AI_DAILY_TOKEN_LIMIT=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_OAUTH_REDIRECT_URI=
+GOOGLE_TOKEN_ENCRYPTION_KEY=
+GOOGLE_CALENDAR_SYNC_ENABLED=false
 ```
 
 如 SDK 使用舊 anon key 命名，依實際版本調整；不得把 secret/service-role key 放 `NEXT_PUBLIC_*`。部署環境由 Zod 啟動驗證，秘密從 Git 排除。
@@ -372,6 +424,8 @@ AI_DAILY_TOKEN_LIMIT=
 | NFR-06 | 所有私有資料跨帳戶隔離；無秘密在 browser bundle |
 | NFR-07 | 真實裝置 Safari、iPhone PWA、Mac Safari/PWA；iPad 響應式 smoke test |
 | NFR-08 | 重大推薦可追溯 snapshot/version/reason；不需保存敏感 prompt |
+| NFR-09 | Google Calendar 授權、同步或 token refresh 失敗不阻止核心推薦；手動容量持續可用 |
+| NFR-10 | 同步狀態可追蹤 lastSuccessAt、coverage、stale 及 reauthorizationRequired；不得把失敗顯示為空閒 |
 
 ## 12. Test specification
 
@@ -393,12 +447,14 @@ AI_DAILY_TOKEN_LIMIT=
 | T14 | 離線 inbox → reconnect 重送 | 原文保存，同 UUID 只建一筆 |
 | T15 | 舊版本 task update | 409，不靜默覆蓋 |
 | T16 | 不同帳戶讀寫/RPC/Realtime | 拒絕，無跨帳戶資料 |
-| T17 | DST、跨日、重疊、取消、空日曆 snapshot | 正確合併/替換、期限不漂移 |
+| T17 | Google FreeBusy 的多日曆重疊、全天、週期性、跨日、DST、部分來源失敗 | 正確合併忙碌時段；失敗來源不視為空閒；期限不漂移 |
 | T18 | AI 關閉、日曆拒絕、資料不足 | 手動及基本本地功能可使用 |
 | T19 | 登出/換帳戶/離線 cache | 清除私有快取，無資料殘留給下一帳戶 |
 | T20 | 無任何適合工作 | no_action，沒有虛構任務 |
+| T21 | Google OAuth 多帳戶隔離、state/PKCE、最小 scopes、多日曆選擇 | 不可與 Supabase 登入混淆；未選來源不讀取；無寫入 API |
+| T22 | Access token 更新、refresh token 撤銷、限流、超時及部分 FreeBusy 失敗 | token 安全更新或要求重授權；核心推薦不中斷且顯示資料狀態 |
 
-Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas。Integration: local Supabase migrations/RLS/transaction/race/idempotency、mock AI provider、calendar ingest。E2E: Playwright login → inbox → focus → session → feedback → next recommendation；測 responsive/keyboard。實機驗證 iOS PWA 安裝、儲存、鎖屏與 Safari 差異，不能以 Playwright WebKit 完全代替實機。CI 必跑 lint/typecheck/unit/integration/build，E2E 視環境執行並記錄結果。
+Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas、Google FreeBusy 正規化及重疊合併。Integration: local Supabase migrations/RLS/transaction/race/idempotency、mock AI provider、mock Google OAuth/FreeBusy provider、真實 Google PoC（受控 credentials）。E2E: Playwright login → inbox → focus → session → feedback → next recommendation；測 responsive/keyboard。實機驗證 iPhone PWA 安裝、儲存、鎖屏、Safari 差異，以及 Google OAuth 在 Mac／iPhone FOCUS OS 的一致性；不能以 Playwright WebKit 完全代替真機。CI 必跑 lint/typecheck/unit/integration/build，E2E 視環境執行並記錄結果。
 
 ## 13. Implementation roadmap and gates
 
@@ -406,12 +462,12 @@ Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas
 
 | Phase | Deliverables | Gate |
 |---|---|---|
-| 0 Foundation + spike | repo、Next.js/TS/Tailwind、Supabase local、登入框架、responsive shell；Apple Calendar/DeepSeek 最小可行性測試 | lint/typecheck/build 成功；Mac/iPhone 瀏覽器可開；記錄 provider 結果與版本 |
+| 0 Foundation + spike | repo、Next.js/TS/Tailwind、Supabase local、登入框架、responsive shell；Google Calendar API/DeepSeek 最小可行性測試 | lint/typecheck/build 成功；Mac/iPhone 瀏覽器可開；Google OAuth、FreeBusy、token renewal 及 provider 結果有實際紀錄 |
 | 1 Data + inbox | migrations、RLS、CRUD、手動容量、原文快速保存 | 重開資料仍在；兩帳戶隔離；無 AI 亦能新增 |
 | 2 Deterministic brain | eligibility、risk、scoring、daily assessment、Focus recommendation | T01–T06、T20 通過；無 API key 可推薦 |
 | 3 AI layer | provider、Zod、parser、decomposition、target dates、fallback | T09–T11、T18；失敗不丟原文、不寫假資料 |
 | 4 Execution + sync | timer、session transaction、switch/feedback、Realtime | T07、T12、T13、T15、T16 通過 |
-| 5 Calendar + capacity | 通過 spike 的 adapter、freshness、tradeoffs、estimation learning | T08、T17 通過；實機 calendar；如失敗報告缺口 |
+| 5 Calendar + capacity | 通過 PoC 的 GoogleCalendarProvider、加密 token、來源選擇、同步狀態、freshness、tradeoffs、estimation learning | T08、T17、T21、T22 通過；Mac/iPhone 實機驗證；失敗時保留手動容量並報告 FR-12 缺口 |
 | 6 PWA + hardening | manifest、SW、offline outbox、security/export/delete、deploy | T14、T19、真實裝置、完整 smoke test |
 | 7 Personal beta | 30 天真實使用，紀錄推薦偏差、逾期、工時誤差、切換、操作負擔 | 產出 baseline/改進紀錄；決定是否公開或原生化 |
 
@@ -428,7 +484,7 @@ Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas
 | Item | Status / Decision |
 |---|---|
 | Architecture | 已選 Web-first；雲端權威資料與有限離線為本 TRD 建議，取代舊 local-first 技術方案 |
-| Calendar | SPIKE：Shortcuts 優先，CalDAV 備選，手動 fallback；未驗證 |
+| Calendar | 已選 Google Calendar API v3、OAuth 2.0、FreeBusy 為主要方案；`calendar.freebusy` + `calendar.calendarlist.readonly`；Shortcuts 凍結為 legacy fallback；iCloud CalDAV 僅為未來候選 |
 | DeepSeek model | 可設定；現有帳戶、模型、費用與限額待實測 |
 | Capacity / scoring / estimation | PROVISIONAL：1.5x、20%、14–90 日、35/20/20/15/5/5、5 個樣本等；非臨床或統計驗證模型 |
 | Timezone | onboarding 由瀏覽器 IANA timezone 建議，使用者確認；不硬編碼示例時區 |
@@ -450,13 +506,17 @@ ADR 檔案記錄 Context / Decision / Alternatives / Consequences / Verification
 - DeepSeek JSON Output: https://api-docs.deepseek.com/guides/json_mode/
 - DeepSeek Chat Completions: https://api-docs.deepseek.com/api/create-chat-completion/
 - DeepSeek models/pricing: https://api-docs.deepseek.com/quick_start/pricing/
-- Apple app-specific passwords: https://support.apple.com/en-us/102654
-- Apple Calendar accounts: https://support.apple.com/guide/calendar/add-or-delete-calendar-accounts-icl4308d6701/mac
+- Google Calendar FreeBusy API: https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query
+- Google Calendar CalendarList API: https://developers.google.com/workspace/calendar/api/v3/reference/calendarList/list
+- Google Calendar OAuth scopes: https://developers.google.com/workspace/calendar/api/auth
+- Google OAuth 2.0 web server flow: https://developers.google.com/identity/protocols/oauth2/web-server
+- Google OAuth 2.0 overview and refresh token expiry: https://developers.google.com/identity/protocols/oauth2
+- Vercel Cron Jobs usage and pricing: https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing
 - WebKit iOS/iPadOS Web Push: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
 - Apple web apps WWDC: https://developer.apple.com/videos/play/wwdc2023/10120/
 
 ## 16. Coding Agent handover instruction
 
-> Read this entire TRD before editing code. Treat it as the current technical baseline. Inspect the repository first. Identify the earliest incomplete phase and implement only its next scoped task. Respect the no-rigid-schedule product rule, one actionable recommendation, explicit consent for switching or changing commitments, and server-side security boundaries. Do not invent integration success. Report actual commands and test results, known limitations, changed files, and the next single development task.
+> Read this entire TRD before editing code. Treat it as the current technical baseline. Inspect the repository first. Identify the earliest incomplete phase and implement only its next scoped task. Respect the no-rigid-schedule product rule, one actionable recommendation, explicit consent for switching or changing commitments, and server-side security boundaries. Keep Google Calendar authorization independent from Supabase authentication, request only the FreeBusy and CalendarList read-only scopes, never add calendar write operations, and do not resurrect or extend the frozen Shortcuts path without owner approval. Do not invent integration success. Report actual commands and test results, known limitations, changed files, and the next single development task.
 
-**End of TRD v2.0.**
+**End of TRD v2.1.**

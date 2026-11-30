@@ -70,6 +70,10 @@ try {
         E2E_OWNER_EMAIL: owner.email,
         E2E_OTHER_EMAIL: other.email,
         E2E_PASSWORD: password,
+        GOOGLE_CALENDAR_POC_ENABLED: "true",
+        GOOGLE_CLIENT_ID: "",
+        GOOGLE_CLIENT_SECRET: "",
+        GOOGLE_OAUTH_REDIRECT_URI: "",
       },
     },
   );

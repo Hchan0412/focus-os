@@ -99,6 +99,7 @@ dt {
 }
 dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 700px) {
   aside {
@@ -147,6 +148,101 @@ form button {
   justify-self: start;
   background: var(--accent);
   color: var(--surface);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.actions button {
+  justify-self: auto;
+}
+.primary-link,
+.secondary-button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  text-decoration: none;
+}
+.primary-link {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 700;
+}
+.secondary-button {
+  background: transparent;
+  color: var(--ink);
+}
+.status-card,
+.poc-result {
+  margin-top: 1.25rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+}
+.status-card.failure,
+.poc-result.failure {
+  border-left-color: light-dark(#a33b32, #ffaaa2);
+}
+.poc-result.success {
+  border-left-color: light-dark(#23733f, #78d595);
+}
+.poc-result h3 {
+  margin: 0 0 0.5rem;
+}
+.poc-result dl {
+  margin-top: 1rem;
+}
+.calendar-list {
+  display: grid;
+  gap: 0.6rem;
+  border: 0;
+  padding: 0;
+}
+.calendar-list legend {
+  font-weight: 750;
+  font-size: 1.1rem;
+}
+.calendar-list > p {
+  margin: 0 0 0.5rem;
+}
+.calendar-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.8rem;
+}
+.calendar-option input {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  margin-top: 0.2rem;
+}
+.calendar-option span {
+  display: grid;
+  gap: 0.1rem;
+}
+.calendar-option small {
+  opacity: 0.78;
+  overflow-wrap: anywhere;
+}
+.interval-list {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--edge);
+}
+.interval-list ul {
+  padding-left: 1.25rem;
+}
+.interval-list li {
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
 }
 
 body:not(:has(aside)) main {

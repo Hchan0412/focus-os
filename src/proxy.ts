@@ -29,5 +29,6 @@ export const config = {
     "/tasks",
     "/overview",
     "/settings",
+    "/dev/google-calendar-poc",
   ],
 };

@@ -9,3 +9,4 @@ playwright-report/
 .tools/
 supabase/.temp/
 .pnpm-store/
+.vercel

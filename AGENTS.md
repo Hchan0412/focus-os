@@ -5,6 +5,25 @@
 1. 刪除任何檔案前，先詢問使用者，取得同意後才可刪除。
 2. 只執行使用者交代的工作。
 3. 完成修改後自動存檔。
+4. 每項任務準備交付驗收前，使用「可視化驗收」技能（`$visual-acceptance`）評估是否有適合的可視化方案；若有，提供使用者可直接核對的成果與預期結果。
+5. 當使用者明確最後確認「可以驗收」、「驗收通過」或同義指示時，完成下列自動收尾，不需再次詢問：更新 `docs/項目進度.md`、提交本次任務相關變更，並推送到目前 GitHub 分支。
+
+## Final Acceptance Workflow
+
+Only start this workflow after the user explicitly gives final acceptance. Passing tests, screenshots, or a review request are not final acceptance by themselves.
+
+When final acceptance is confirmed:
+
+1. Update `docs/項目進度.md` before committing:
+   - change the accepted task and completed sub-items to `[x]`;
+   - update the completed-task count and next single task;
+   - record the acceptance date in `Asia/Hong_Kong`;
+   - summarize actual verification evidence, commands/tests, and known limitations;
+   - mark skipped checks `NOT RUN` and failures `FAIL` with reasons.
+2. Confirm no secrets, private credentials, generated deployment artifacts, or unrelated user changes are being committed.
+3. Stage only files belonging to the accepted task, including `docs/項目進度.md`, and create one concise commit using the task ID, for example `DEV-004 Validate Google Calendar API`.
+4. Push the current branch to its existing GitHub remote with a non-force `git push`. Do not create a PR or deploy production unless separately requested.
+5. Report the commit hash, branch, push result, updated completion count, and next task. If push fails, report `NOT PUSHED`, include the reason, and do not claim the task is synced.
 
 ## Project Structure
 
@@ -16,6 +35,15 @@ Follow the planned layout in TRD §2.1 as each module is introduced.
 - Keep recommendation and risk logic in `src/domain/`. Inject the clock and task snapshot so the same inputs produce the same recommendation.
 - Define Zod schemas in `src/contracts/`. Keep provider calls in `src/server/` and database migrations in `supabase/migrations/`.
 - Place PWA icons in `public/icons/` and shared test data in `tests/fixtures/`.
+
+## Calendar Integration
+
+- Google Calendar API v3 is the primary calendar provider. Keep its OAuth connection independent from Supabase authentication.
+- Request only `calendar.freebusy` and `calendar.calendarlist.readonly` by default. FreeBusy is the source of truth for busy intervals; never add Google Calendar write operations.
+- Never expose Google client secrets, authorization codes, access tokens, refresh tokens, or PKCE verifiers to the browser, Git, logs, analytics, support payloads, or DeepSeek.
+- Keep provider access behind the CalendarProvider boundary so iCloud CalDAV or another provider can be added later.
+- Apple Shortcuts is frozen as a legacy fallback. Do not extend it or create a new Vercel Automation Bypass Secret for it.
+- DEV-004 uses process-memory tokens locally and an AES-256-GCM encrypted HttpOnly refresh-token cookie on Vercel Preview so state survives serverless invocations. Durable database token storage belongs to the later formal integration task; do not treat the PoC as production-ready.
 
 ## Development Commands
 
@@ -35,7 +63,7 @@ Map test names to the acceptance scenarios in TRD §12. For example, a Vitest ca
 
 ## Commits and Pull Requests
 
-This checkout has no Git history to establish a message convention. Use a concise subject identifying the task, such as `DEV-001 Add responsive focus shell`. Keep each change within one verifiable phase. In the PR, link the relevant requirement IDs, summarize the change, and record commands run, results, and known limitations. Mark skipped checks `NOT RUN` and failures `FAIL` with the reason.
+Use a concise subject identifying the task, such as `DEV-001 Add responsive focus shell`. Keep each change within one verifiable phase. Include the relevant requirement IDs, summarize the change, and record commands run, results, and known limitations. Mark skipped checks `NOT RUN` and failures `FAIL` with the reason.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

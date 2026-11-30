@@ -14,6 +14,23 @@ pnpm exec node -p process.execPath
 
 新環境請先安裝上述版本，再執行 `pnpm install --frozen-lockfile`。以 `pnpm dev` 啟動首頁。執行 `pnpm lint`、`pnpm typecheck`、`pnpm test` 及 `pnpm build` 進行基本檢查。以 `pnpm exec playwright install chromium` 安裝測試瀏覽器，再依下節啟動本機 Supabase 並執行桌面和手機尺寸測試。
 
+## DEV-004 Google Calendar PoC
+
+PoC 頁面位於 `/dev/google-calendar-poc`，由 `GOOGLE_CALENDAR_POC_ENABLED=true` 啟用。它只要求 Google Calendar 的 FreeBusy 與 CalendarList read-only scopes。本機 token 保留於單一伺服器程序記憶體；Vercel Preview 因 serverless 執行特性，使用 AES-256-GCM 加密的 HttpOnly Cookie 保存 refresh token。兩者都不會把明文 token 寫入資料庫或瀏覽器可讀儲存。
+
+先在 Google Cloud Console 啟用 Google Calendar API，建立 Web OAuth client，並將 `http://localhost:3000/api/dev/google-calendar/callback` 加入 Authorized redirect URI。接著在 `.env.local` 更新：
+
+```dotenv
+GOOGLE_CALENDAR_POC_ENABLED=true
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:3000/api/dev/google-calendar/callback
+```
+
+登入 FOCUS OS 後開啟 `/dev/google-calendar-poc`，連接 Google、選擇多個日曆，再按「同步所選日曆」或「更新 Token 並查詢」。完整設定、合成測試資料、Mac／iPhone 驗收及撤銷步驟見 [DEV-004 Google Calendar 驗收](docs/DEV-004-google-calendar.md)。
+
+不呼叫 Google API 的 OAuth／CalendarList／FreeBusy 客戶端測試可執行 `pnpm test:google-calendar`。
+
 ## DEV-002 個人帳戶登入
 
 在專案根目錄使用已鎖定的 Supabase CLI 2.122.1。以下指令適用於 Apple Silicon Mac；CI 使用同一 CLI 的 Docker 執行環境。首次啟動需要下載服務。
