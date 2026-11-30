@@ -14,6 +14,15 @@ export function databaseProblem(error: PostgrestLikeError) {
       "IDEMPOTENCY_CONFLICT",
       "這個冪等鍵已用於不同的請求內容",
     );
+  if (
+    error.code === "23514" &&
+    error.message?.includes("TASK_DEPENDENCY_CYCLE")
+  )
+    return new RequestProblem(
+      422,
+      "TASK_DEPENDENCY_CYCLE",
+      "這項依賴會形成循環，請改選其他任務",
+    );
   if (error.code === "42501")
     return new RequestProblem(403, "FORBIDDEN", "沒有存取此資料的權限");
   if (
@@ -93,6 +102,13 @@ export function requireSuccessfulMutation(
       409,
       "INVALID_STATE",
       "這項資料已經處理，請重新整理後再試",
+      latestVersion === undefined ? undefined : { latestVersion },
+    );
+  if (response.code === "INVALID_DEPENDENCY")
+    throw new RequestProblem(
+      422,
+      "INVALID_DEPENDENCY",
+      "依賴任務不存在、已封存，或與目前任務相同",
       latestVersion === undefined ? undefined : { latestVersion },
     );
   throw new RequestProblem(

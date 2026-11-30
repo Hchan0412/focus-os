@@ -18,7 +18,11 @@ import {
   databaseProblem,
   requireSuccessfulMutation,
 } from "@/server/repositories/mutations";
-import { taskDto, toDatabasePayload } from "@/server/repositories/rows";
+import {
+  taskDetailDto,
+  taskDto,
+  toDatabasePayload,
+} from "@/server/repositories/rows";
 
 type TaskRouteContext = { params: Promise<{ id: string }> };
 
@@ -44,7 +48,21 @@ export async function GET(_request: NextRequest, context: TaskRouteContext) {
       return apiError(404, "NOT_FOUND", "找不到任務", {
         requestId: currentRequestId,
       });
-    return apiSuccess(taskDto(data), { requestId: currentRequestId });
+    const dependencies = await authenticated.client
+      .from("task_dependencies")
+      .select("depends_on_task_id")
+      .eq("task_id", taskId)
+      .order("created_at", { ascending: true });
+    if (dependencies.error) throw databaseProblem(dependencies.error);
+    return apiSuccess(
+      taskDetailDto(
+        data,
+        (dependencies.data ?? []).map(
+          (dependency) => dependency.depends_on_task_id,
+        ),
+      ),
+      { requestId: currentRequestId },
+    );
   });
 }
 
@@ -68,23 +86,33 @@ export async function PATCH(request: NextRequest, context: TaskRouteContext) {
     const hash = mutationHash(`PATCH /api/v1/tasks/${taskId}`, {
       expectedVersion: input.expectedVersion,
       patch,
+      dependsOnTaskIds: input.dependsOnTaskIds,
     });
     const response = requireSuccessfulMutation(
       await callMutation(
         authenticated.client,
-        "update_task_versioned",
+        "save_task_management_versioned",
         {
           p_task_id: taskId,
           p_expected_version: input.expectedVersion,
           p_mutation_id: key,
           p_request_hash: hash,
           p_patch: patch,
+          p_depends_on_task_ids: input.dependsOnTaskIds ?? null,
         },
         key,
         hash,
       ),
     );
-    return apiSuccess(taskDto(response), { requestId: currentRequestId });
+    return apiSuccess(
+      taskDetailDto(
+        response,
+        Array.isArray(response.dependencyIds)
+          ? (response.dependencyIds as string[])
+          : [],
+      ),
+      { requestId: currentRequestId },
+    );
   });
 }
 

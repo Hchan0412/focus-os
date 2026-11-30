@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:data-integrity": "node --test tests/integration/dev005-data-integrity.mjs",
     "test:inbox": "node --test tests/integration/dev006-inbox-workflow.mjs",
+    "test:tasks": "node --test tests/integration/dev007-task-workflow.mjs",
     "test:google-calendar": "node --experimental-strip-types --test tests/integration/google-calendar/client.test.mjs",
     "test:e2e": "node tests/integration/run-auth-e2e.mjs",
     "build": "next build"

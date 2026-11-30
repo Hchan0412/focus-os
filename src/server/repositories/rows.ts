@@ -1,4 +1,11 @@
-import type { InboxKind, InboxStatus } from "@/contracts/domain";
+import type {
+  DeadlineKind,
+  Device,
+  InboxKind,
+  InboxStatus,
+  TaskCommitment,
+  TaskStatus,
+} from "@/contracts/domain";
 
 type DatabaseRow = Record<string, unknown>;
 
@@ -58,9 +65,9 @@ export function taskDto(row: DatabaseRow) {
     title: value<string>(row, "title"),
     description: value<string | null>(row, "description"),
     category: value<string | null>(row, "category"),
-    status: value<string>(row, "status"),
-    commitment: value<string>(row, "commitment"),
-    deadlineKind: value<string>(row, "deadline_kind"),
+    status: value<TaskStatus>(row, "status"),
+    commitment: value<TaskCommitment>(row, "commitment"),
+    deadlineKind: value<DeadlineKind>(row, "deadline_kind"),
     deadlineAt: value<string | null>(row, "deadline_at"),
     deadlineLocalDate: value<string | null>(row, "deadline_local_date"),
     deadlineTimezone: value<string | null>(row, "deadline_timezone"),
@@ -77,7 +84,7 @@ export function taskDto(row: DatabaseRow) {
     interest: value<number | null>(row, "interest"),
     financialAmount: value<number | null>(row, "financial_amount"),
     currency: value<string | null>(row, "currency"),
-    allowedDevices: value<string[]>(row, "allowed_devices"),
+    allowedDevices: value<Device[]>(row, "allowed_devices"),
     minChunkMin: value<number>(row, "min_chunk_min"),
     interruptible: value<boolean>(row, "interruptible"),
     blockReason: value<string | null>(row, "block_reason"),
@@ -85,6 +92,13 @@ export function taskDto(row: DatabaseRow) {
     createdAt: value<string>(row, "created_at"),
     updatedAt: value<string>(row, "updated_at"),
     version: value<number>(row, "version"),
+  };
+}
+
+export function taskDetailDto(row: DatabaseRow, dependsOnTaskIds: string[]) {
+  return {
+    ...taskDto(row),
+    dependsOnTaskIds,
   };
 }
 

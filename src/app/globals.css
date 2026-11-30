@@ -477,3 +477,299 @@ body:not(:has(aside)) main {
     width: 100%;
   }
 }
+
+.tasks-workspace {
+  display: grid;
+  gap: 1.5rem;
+}
+.task-search-panel,
+.task-index,
+.task-editor {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+}
+.task-search-panel {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-top: 4px solid var(--accent);
+}
+.task-search-controls {
+  display: grid;
+  grid-template-columns:
+    minmax(14rem, 2fr) minmax(9rem, 1fr) minmax(9rem, 1fr)
+    auto;
+  align-items: end;
+  gap: 0.8rem;
+}
+.task-search-controls label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.task-search-controls input,
+.task-search-controls select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--surface);
+}
+.task-search-controls .task-archive-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.55rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+.task-archive-toggle input {
+  width: 1.15rem;
+  min-height: 1.15rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.task-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 1rem;
+  margin-top: 1rem;
+}
+.task-summary p {
+  margin: 0;
+}
+.task-summary .secondary-button {
+  min-height: 36px;
+  padding-block: 0.25rem;
+}
+.tasks-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.task-index {
+  max-height: calc(100vh - 2rem);
+  padding: 1rem;
+  overflow: auto;
+}
+.task-index-heading,
+.task-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.task-index-heading h2,
+.task-editor-heading h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.task-index-heading > span,
+.task-version {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.task-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.task-list-item {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  gap: 0.45rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid transparent;
+  border-radius: 0.55rem;
+  padding: 0.75rem 0.8rem;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.task-list-item:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.task-list-item.active {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.task-list-item.archived {
+  border-style: dashed;
+}
+.task-list-title {
+  font-weight: 750;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.task-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.task-badges span {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.task-list-meta {
+  font-size: 0.78rem;
+  opacity: 0.72;
+}
+.task-editor {
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+.task-editor-heading .eyebrow {
+  margin-bottom: 0.2rem;
+}
+.archived-notice {
+  margin: 1rem 0 0;
+  border-left: 4px solid light-dark(#8b6840, #e3bd86);
+  padding: 0.7rem 0.9rem;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.task-editor-form {
+  max-width: none;
+  margin-top: 1.25rem;
+}
+.task-editor-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.task-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+.task-form-grid label {
+  align-content: start;
+}
+.task-form-grid input,
+.task-form-grid select,
+.task-form-grid textarea {
+  width: 100%;
+}
+.task-form-grid textarea {
+  min-height: 6rem;
+}
+.task-title-field,
+.task-description-field {
+  grid-column: 1 / -1;
+}
+.task-editor-form .dependency-fieldset {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 1.2rem;
+}
+.dependency-fieldset legend {
+  padding: 0 0.4rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+.dependency-fieldset > p {
+  margin: 0 0 0.8rem;
+  font-size: 0.9rem;
+  opacity: 0.76;
+}
+.dependency-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.dependency-options label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.65rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.7rem;
+}
+.dependency-options input {
+  flex: none;
+  width: 1.2rem;
+  min-height: 1.2rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.dependency-options small {
+  opacity: 0.65;
+}
+.dependency-empty {
+  padding: 0.75rem;
+  border: 1px dashed var(--edge);
+  border-radius: 0.5rem;
+}
+.task-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1.4rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--edge);
+}
+.task-editor-actions button {
+  width: auto;
+  justify-self: auto;
+}
+form .archive-button {
+  margin-left: auto;
+  border-color: light-dark(#a33b32, #ffaaa2);
+  color: light-dark(#8e2d26, #ffc1bc);
+  background: transparent;
+}
+
+@media (max-width: 1000px) {
+  .task-search-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tasks-layout {
+    grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
+  }
+  .dependency-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .task-search-controls,
+  .tasks-layout,
+  .task-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .task-index {
+    max-height: 22rem;
+  }
+  .task-title-field,
+  .task-description-field {
+    grid-column: auto;
+  }
+  .task-editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .task-editor-actions button,
+  form .archive-button {
+    width: 100%;
+    margin-left: 0;
+  }
+}

@@ -33,7 +33,11 @@ export const inboxStatuses = [
 ] as const;
 export type InboxKind = (typeof inboxKinds)[number];
 export type InboxStatus = (typeof inboxStatuses)[number];
+export type TaskStatus = (typeof taskStatuses)[number];
+export type TaskCommitment = (typeof commitments)[number];
+export type DeadlineKind = (typeof deadlineKinds)[number];
 export const devices = ["mac", "iphone", "ipad"] as const;
+export type Device = (typeof devices)[number];
 
 const nullableText = (maximum: number) =>
   z.string().trim().max(maximum).nullable().optional();
@@ -129,28 +133,61 @@ function validateTaskRules(
 
 export const taskDraft = taskFields.superRefine(validateTaskRules);
 
-export const taskPatch = taskFields
+const taskPatchFields = taskFields
+  .omit({
+    status: true,
+    commitment: true,
+    deadlineKind: true,
+    allowedDevices: true,
+    minChunkMin: true,
+    interruptible: true,
+  })
   .partial()
-  .strict()
-  .superRefine((value, context) => {
-    if (Object.keys(value).length === 0)
-      context.addIssue({
-        code: "custom",
-        message: "至少需要一個更新欄位",
-      });
-  });
+  .extend({
+    status: z.enum(taskStatuses).optional(),
+    commitment: z.enum(commitments).optional(),
+    deadlineKind: z.enum(deadlineKinds).optional(),
+    allowedDevices: z.array(z.enum(devices)).min(1).optional(),
+    minChunkMin: z.number().int().min(1).max(1_440).optional(),
+    interruptible: z.boolean().optional(),
+  })
+  .strict();
+
+export const taskPatch = taskPatchFields.superRefine((value, context) => {
+  if (Object.keys(value).length === 0)
+    context.addIssue({
+      code: "custom",
+      message: "至少需要一個更新欄位",
+    });
+});
 
 export const taskUpdate = z
   .object({
     expectedVersion,
-    patch: taskPatch,
+    patch: taskPatchFields,
+    dependsOnTaskIds: z
+      .array(z.uuid())
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length, "依賴任務不可重複")
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (
+      Object.keys(value.patch).length === 0 &&
+      value.dependsOnTaskIds === undefined
+    )
+      context.addIssue({
+        code: "custom",
+        message: "至少需要一個任務欄位或依賴更新",
+      });
+  });
 
 export const taskArchive = z.object({ expectedVersion }).strict();
 
 export const taskListQuery = z
   .object({
+    q: z.string().trim().max(100).optional(),
     status: z.enum(taskStatuses).optional(),
     commitment: z.enum(commitments).optional(),
     includeArchived: z

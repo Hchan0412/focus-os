@@ -1,6 +1,6 @@
 # FOCUS OS
 
-目前已提供響應式專注首頁、個人登入及快速收件匣。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
+目前已提供響應式專注首頁、個人登入、快速收件匣及任務管理。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
 
 ## 本機開發
 
@@ -34,7 +34,7 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | `POST /api/v1/inbox` | 原子保存原文與冪等回執 |
 | `PATCH /api/v1/inbox/:id` | 版本化更新工作、邀請、靈感或待整理分類 |
 | `POST /api/v1/inbox/:id/confirm` | 原子建立任務並把原文標記為已確認 |
-| `GET /api/v1/tasks` | 分頁、狀態、承諾及封存篩選 |
+| `GET /api/v1/tasks` | 分頁、文字、狀態、承諾及封存篩選 |
 | `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
 | `PUT /api/v1/availability/:localDate` | 版本化儲存每日容量／可用時段 |
@@ -60,7 +60,19 @@ API 的桌面及手機尺寸 E2E 由 `pnpm test:e2e` 執行。
 
 `/inbox` 先保存原文，再提供工作、邀請、靈感及待整理四類手動分類。使用者可把原文確認為待管理任務，原文與連結會保留；分類及確認均使用版本控制與冪等回執。保存與手動流程不需要 AI、DeepSeek key 或日曆授權。
 
-DEV-006 的桌面及手機操作畫面保存在 [`docs/acceptance/dev-006/`](docs/acceptance/dev-006/)。任務編輯與每日容量表單仍分別留在 DEV-007 及 DEV-008。
+DEV-006 的桌面及手機操作畫面保存在 [`docs/acceptance/dev-006/`](docs/acceptance/dev-006/)。
+
+## DEV-007 任務管理
+
+`/tasks` 可搜尋任務並編輯承諾、狀態、真實期限、非承諾目標日期、估時、剩餘工時及前置依賴。任務與依賴在同一個版本化資料庫交易中更新；循環依賴會在資料庫層被拒絕。封存採軟刪除，預設清單會隱藏任務，但歷史、依賴及已封存版本仍可重新顯示和核對。
+
+任務更新沿用 `Idempotency-Key` 及伺服器版本。相同請求重送會回傳原結果，舊版本回 `409 VERSION_CONFLICT`；循環依賴回 `422 TASK_DEPENDENCY_CYCLE`。本機 Supabase 套用 migration 後可執行：
+
+```sh
+pnpm test:tasks
+```
+
+桌面及手機操作畫面保存在 [`docs/acceptance/dev-007/`](docs/acceptance/dev-007/)。每日容量表單仍留在 DEV-008。
 
 ## DEV-004 Google Calendar PoC
 

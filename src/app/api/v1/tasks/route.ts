@@ -39,6 +39,13 @@ export async function GET(request: NextRequest) {
     if (query.status) tasksQuery = tasksQuery.eq("status", query.status);
     if (query.commitment)
       tasksQuery = tasksQuery.eq("commitment", query.commitment);
+    const searchTerm = query.q?.replace(/[(),]/g, " ").trim();
+    if (searchTerm) {
+      const pattern = `%${searchTerm}%`;
+      tasksQuery = tasksQuery.or(
+        `title.ilike.${pattern},description.ilike.${pattern},category.ilike.${pattern}`,
+      );
+    }
 
     const { data, error, count } = await tasksQuery;
     if (error) throw databaseProblem(error);
