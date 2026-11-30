@@ -20,6 +20,7 @@ body {
 aside {
   position: fixed;
   inset: 0 auto 0 0;
+  z-index: 10;
   width: 13rem;
   padding: 2rem 1rem;
   border-right: 1px solid var(--edge);
@@ -138,16 +139,32 @@ form label {
   gap: 0.35rem;
 }
 form input,
+form select,
+form textarea,
 form button {
   min-height: 44px;
   border: 1px solid var(--edge);
   border-radius: 0.5rem;
   padding: 0.55rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+}
+form textarea {
+  min-height: 7rem;
+  resize: vertical;
 }
 form button {
   justify-self: start;
   background: var(--accent);
   color: var(--surface);
+}
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
 }
 .actions {
   display: flex;
@@ -248,4 +265,215 @@ form button {
 body:not(:has(aside)) main {
   max-width: 38rem;
   margin-inline: auto;
+}
+
+.page-header {
+  max-width: 42rem;
+  margin-bottom: 2rem;
+}
+.page-header h1 {
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  line-height: 1.05;
+  margin: 0.25rem 0 0.75rem;
+}
+.page-summary {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.inbox-workspace {
+  display: grid;
+  gap: 2rem;
+}
+.capture-panel {
+  display: grid;
+  gap: 1.5rem;
+  padding: clamp(1.35rem, 4vw, 2.5rem);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.8rem;
+}
+.capture-panel h2,
+.section-heading h2 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: clamp(1.55rem, 3vw, 2.2rem);
+}
+.capture-panel p,
+.section-heading p {
+  margin: 0;
+}
+.capture-form {
+  max-width: none;
+  margin-top: 0;
+}
+.capture-form textarea {
+  width: 100%;
+  font-size: 1.08rem;
+  line-height: 1.55;
+}
+.capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1rem;
+}
+.capture-actions span {
+  font-size: 0.88rem;
+  opacity: 0.72;
+}
+.inbox-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+}
+.inbox-count {
+  margin: 0;
+}
+.inbox-feedback {
+  flex-basis: 100%;
+  margin: 0;
+  border-left: 3px solid var(--accent);
+  padding: 0.5rem 0.8rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.inbox-feedback.error {
+  border-left-color: light-dark(#a33b32, #ffaaa2);
+}
+.section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.section-note {
+  max-width: 22rem;
+  font-size: 0.9rem;
+  opacity: 0.72;
+}
+.empty-state {
+  padding: 2rem;
+  border: 1px dashed var(--edge);
+  border-radius: 0.8rem;
+  text-align: center;
+}
+.inbox-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inbox-item > article {
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  border-top-width: 1px;
+}
+.inbox-item-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.inbox-raw-text {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.inbox-status {
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.inbox-status.confirmed {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.inbox-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.85rem;
+  margin-top: 0.65rem;
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+.inbox-kind {
+  text-transform: capitalize;
+}
+.inbox-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.classify-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+  max-width: none;
+  margin: 0;
+}
+.classify-form label {
+  gap: 0.2rem;
+  font-size: 0.82rem;
+}
+.classify-form select {
+  min-width: 8rem;
+}
+.classify-form button,
+.confirm-toggle {
+  min-height: 44px;
+}
+.confirm-form {
+  max-width: none;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--edge);
+}
+.confirm-intro {
+  margin: 0;
+}
+.linked-task {
+  margin: 1rem 0 0;
+  font-size: 0.78rem;
+  opacity: 0.62;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .section-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+  .inbox-item-heading {
+    align-items: start;
+    flex-direction: column-reverse;
+    gap: 0.55rem;
+  }
+  .inbox-controls,
+  .classify-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .classify-form select,
+  .classify-form button,
+  .confirm-toggle {
+    width: 100%;
+  }
 }

@@ -88,6 +88,13 @@ export function requireSuccessfulMutation(
     typeof response.latestVersion === "number"
       ? response.latestVersion
       : undefined;
+  if (response.code === "INVALID_STATE")
+    throw new RequestProblem(
+      409,
+      "INVALID_STATE",
+      "這項資料已經處理，請重新整理後再試",
+      latestVersion === undefined ? undefined : { latestVersion },
+    );
   throw new RequestProblem(
     response.code === "NOT_FOUND" ? 404 : 409,
     response.code === "NOT_FOUND" ? "NOT_FOUND" : "VERSION_CONFLICT",

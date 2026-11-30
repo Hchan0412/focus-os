@@ -25,6 +25,14 @@ export const inboxKinds = [
   "inspiration",
   "unsorted",
 ] as const;
+export const inboxStatuses = [
+  "captured",
+  "parsed",
+  "confirmed",
+  "archived",
+] as const;
+export type InboxKind = (typeof inboxKinds)[number];
+export type InboxStatus = (typeof inboxStatuses)[number];
 export const devices = ["mac", "iphone", "ipad"] as const;
 
 const nullableText = (maximum: number) =>
@@ -159,6 +167,28 @@ export const inboxCreate = z
       .max(10_000)
       .refine((value) => value.trim().length > 0, "原文不可為空白"),
     kind: z.enum(inboxKinds).default("unsorted"),
+  })
+  .strict();
+
+export const inboxListQuery = z
+  .object({
+    status: z.enum(inboxStatuses).optional(),
+    kind: z.enum(inboxKinds).optional(),
+  })
+  .merge(pagination);
+
+export const inboxUpdate = z
+  .object({
+    expectedVersion,
+    kind: z.enum(inboxKinds),
+  })
+  .strict();
+
+export const inboxConfirm = z
+  .object({
+    expectedVersion,
+    title: z.string().trim().min(1).max(200),
+    originalEstimateMin: z.number().int().min(1).max(1_440).nullable(),
   })
   .strict();
 

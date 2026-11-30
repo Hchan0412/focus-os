@@ -1,6 +1,6 @@
 # FOCUS OS
 
-DEV-001 提供附示範資料的專注首頁及響應式導覽。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
+目前已提供響應式專注首頁、個人登入及快速收件匣。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
 
 ## 本機開發
 
@@ -30,7 +30,10 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | Method + Path | 行為 |
 | --- | --- |
 | `GET /api/v1/bootstrap` | profile、尚待後續節點實作的 session／assessment 空值及資料筆數 |
+| `GET /api/v1/inbox` | 分頁、狀態及分類篩選 |
 | `POST /api/v1/inbox` | 原子保存原文與冪等回執 |
+| `PATCH /api/v1/inbox/:id` | 版本化更新工作、邀請、靈感或待整理分類 |
+| `POST /api/v1/inbox/:id/confirm` | 原子建立任務並把原文標記為已確認 |
 | `GET /api/v1/tasks` | 分頁、狀態、承諾及封存篩選 |
 | `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
@@ -47,10 +50,17 @@ SUPABASE_TELEMETRY_DISABLED=1 SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase d
 
 ```sh
 pnpm test:data-integrity
+pnpm test:inbox
 SUPABASE_TELEMETRY_DISABLED=1 SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase db query --local -f tests/integration/audit-dev005.sql
 ```
 
-API 的桌面及手機尺寸 E2E 由 `pnpm test:e2e` 執行。DEV-005 只提供資料模型、RLS 與 API；收件匣／任務 UI、完整任務編輯與每日容量表單分別留在 DEV-006 至 DEV-008。
+API 的桌面及手機尺寸 E2E 由 `pnpm test:e2e` 執行。
+
+## DEV-006 快速收件匣
+
+`/inbox` 先保存原文，再提供工作、邀請、靈感及待整理四類手動分類。使用者可把原文確認為待管理任務，原文與連結會保留；分類及確認均使用版本控制與冪等回執。保存與手動流程不需要 AI、DeepSeek key 或日曆授權。
+
+DEV-006 的桌面及手機操作畫面保存在 [`docs/acceptance/dev-006/`](docs/acceptance/dev-006/)。任務編輯與每日容量表單仍分別留在 DEV-007 及 DEV-008。
 
 ## DEV-004 Google Calendar PoC
 

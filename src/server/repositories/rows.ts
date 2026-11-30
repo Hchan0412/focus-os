@@ -1,3 +1,5 @@
+import type { InboxKind, InboxStatus } from "@/contracts/domain";
+
 type DatabaseRow = Record<string, unknown>;
 
 function value<T>(row: DatabaseRow, key: string) {
@@ -39,8 +41,8 @@ export function inboxDto(row: DatabaseRow) {
   return {
     id: value<string>(row, "id"),
     rawText: value<string>(row, "raw_text"),
-    kind: value<string>(row, "kind"),
-    status: value<string>(row, "status"),
+    kind: value<InboxKind>(row, "kind"),
+    status: value<InboxStatus>(row, "status"),
     parsedDraft: value<Record<string, unknown> | null>(row, "parsed_draft"),
     linkedTaskId: value<string | null>(row, "linked_task_id"),
     clientMutationId: value<string>(row, "client_mutation_id"),
