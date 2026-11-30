@@ -1,0 +1,215 @@
+import { z } from "zod";
+import {
+  expectedVersion,
+  isoDate,
+  isoDateTime,
+  mutationId,
+  pagination,
+} from "./api";
+import { timezone } from "./auth";
+
+export const taskStatuses = [
+  "inbox",
+  "ready",
+  "in_progress",
+  "blocked",
+  "paused",
+  "completed",
+  "cancelled",
+] as const;
+export const commitments = ["unaccepted", "personal", "committed"] as const;
+export const deadlineKinds = ["hard", "soft", "none"] as const;
+export const inboxKinds = [
+  "work",
+  "invitation",
+  "inspiration",
+  "unsorted",
+] as const;
+export const devices = ["mac", "iphone", "ipad"] as const;
+
+const nullableText = (maximum: number) =>
+  z.string().trim().max(maximum).nullable().optional();
+const nullableScore = z.number().int().min(0).max(100).nullable().optional();
+const nullableMinutes = z
+  .number()
+  .int()
+  .min(0)
+  .max(1_000_000)
+  .nullable()
+  .optional();
+
+const taskFields = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: nullableText(10_000),
+    category: nullableText(80),
+    status: z.enum(taskStatuses).default("ready"),
+    commitment: z.enum(commitments).default("unaccepted"),
+    deadlineKind: z.enum(deadlineKinds).default("none"),
+    deadlineAt: isoDateTime.nullable().optional(),
+    deadlineLocalDate: isoDate.nullable().optional(),
+    deadlineTimezone: timezone.nullable().optional(),
+    targetDate: isoDate.nullable().optional(),
+    earliestStartAt: isoDateTime.nullable().optional(),
+    reviewAt: isoDateTime.nullable().optional(),
+    originalEstimateMin: nullableMinutes,
+    adjustedEstimateMin: nullableMinutes,
+    remainingMin: nullableMinutes,
+    importance: nullableScore,
+    consequence: nullableScore,
+    responsibility: nullableScore,
+    longTermValue: nullableScore,
+    interest: nullableScore,
+    financialAmount: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullable()
+      .optional(),
+    allowedDevices: z
+      .array(z.enum(devices))
+      .min(1)
+      .default([...devices]),
+    minChunkMin: z.number().int().min(1).max(1_440).default(5),
+    interruptible: z.boolean().default(true),
+    blockReason: nullableText(500),
+  })
+  .strict();
+
+function validateTaskRules(
+  task: z.infer<typeof taskFields>,
+  context: z.RefinementCtx,
+) {
+  const hasDeadline = Boolean(task.deadlineAt || task.deadlineLocalDate);
+  if (task.deadlineKind === "none" && hasDeadline)
+    context.addIssue({
+      code: "custom",
+      path: ["deadlineKind"],
+      message: "沒有真實期限時不可提供 deadline",
+    });
+  if (task.deadlineKind !== "none" && !hasDeadline)
+    context.addIssue({
+      code: "custom",
+      path: ["deadlineKind"],
+      message: "hard 或 soft 期限至少需要一個期限表示",
+    });
+  if (task.deadlineLocalDate && !task.deadlineTimezone)
+    context.addIssue({
+      code: "custom",
+      path: ["deadlineTimezone"],
+      message: "日期型期限必須提供時區",
+    });
+  if (!task.deadlineLocalDate && task.deadlineTimezone)
+    context.addIssue({
+      code: "custom",
+      path: ["deadlineTimezone"],
+      message: "只有日期型期限可以設定 deadlineTimezone",
+    });
+  if (task.status === "blocked" && !task.blockReason)
+    context.addIssue({
+      code: "custom",
+      path: ["blockReason"],
+      message: "受阻任務必須說明原因",
+    });
+  if ((task.financialAmount == null) !== (task.currency == null))
+    context.addIssue({
+      code: "custom",
+      path: ["currency"],
+      message: "金額與幣別必須同時提供或同時留空",
+    });
+}
+
+export const taskDraft = taskFields.superRefine(validateTaskRules);
+
+export const taskPatch = taskFields
+  .partial()
+  .strict()
+  .superRefine((value, context) => {
+    if (Object.keys(value).length === 0)
+      context.addIssue({
+        code: "custom",
+        message: "至少需要一個更新欄位",
+      });
+  });
+
+export const taskUpdate = z
+  .object({
+    expectedVersion,
+    patch: taskPatch,
+  })
+  .strict();
+
+export const taskArchive = z.object({ expectedVersion }).strict();
+
+export const taskListQuery = z
+  .object({
+    status: z.enum(taskStatuses).optional(),
+    commitment: z.enum(commitments).optional(),
+    includeArchived: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+  })
+  .merge(pagination);
+
+export const inboxCreate = z
+  .object({
+    rawText: z
+      .string()
+      .max(10_000)
+      .refine((value) => value.trim().length > 0, "原文不可為空白"),
+    kind: z.enum(inboxKinds).default("unsorted"),
+  })
+  .strict();
+
+export const availabilityWindow = z
+  .object({
+    startsAt: isoDateTime,
+    endsAt: isoDateTime,
+  })
+  .strict()
+  .refine(
+    ({ startsAt, endsAt }) => new Date(endsAt) > new Date(startsAt),
+    "可用時段結束時間必須晚於開始時間",
+  );
+
+export const availabilityUpsert = z
+  .object({
+    timezone,
+    plannedMinutes: z.number().int().min(0).max(1_440).nullable().default(null),
+    windows: z.array(availabilityWindow).max(48).nullable().default(null),
+    expectedVersion: expectedVersion.optional(),
+  })
+  .strict()
+  .refine(
+    ({ plannedMinutes, windows }) => plannedMinutes != null || windows != null,
+    "每日容量或可用時段至少需要提供一項；未知容量不可用空白送出",
+  );
+
+export const profilePatch = z
+  .object({
+    timezone: timezone.optional(),
+    locale: z.string().trim().min(2).max(35).optional(),
+    defaultDailyWorkMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_440)
+      .nullable()
+      .optional(),
+    estimationFactor: z.number().min(1).max(3).optional(),
+    capacityBuffer: z.number().min(0).max(1).optional(),
+    aiConsent: z.boolean().optional(),
+    preferences: z.record(z.string(), z.json()).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "至少需要一個設定欄位");
+
+export const profileUpdate = z
+  .object({
+    expectedVersion,
+    patch: profilePatch,
+  })
+  .strict();
+
+export const idempotencyHeader = mutationId;

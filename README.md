@@ -14,6 +14,44 @@ pnpm exec node -p process.execPath
 
 新環境請先安裝上述版本，再執行 `pnpm install --frozen-lockfile`。以 `pnpm dev` 啟動首頁。執行 `pnpm lint`、`pnpm typecheck`、`pnpm test` 及 `pnpm build` 進行基本檢查。以 `pnpm exec playwright install chromium` 安裝測試瀏覽器，再依下節啟動本機 Supabase 並執行桌面和手機尺寸測試。
 
+## DEV-005 資料模型與寫入規則
+
+Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 及 `src/lib/api/`；資料庫 migration 位於 `supabase/migrations/`。業務寫入先驗證 Supabase cookie session 與 owner allowlist，再以 authenticated client 呼叫會檢查 `auth.uid()` 的 PostgreSQL 函式。
+
+所有私有表皆啟用 RLS，並以 `(user_id, id)` 複合外鍵防止跨帳戶關聯。寫入需要 UUID `Idempotency-Key`：
+
+- 同一帳戶、同一 key、同一 canonical payload 回傳原始結果；
+- 同一 key、不同 payload 回 `409 IDEMPOTENCY_CONFLICT`；
+- 任務、容量及設定更新需要目前 `version`，舊版本回 `409 VERSION_CONFLICT` 並附最新版本；
+- 未知容量與 `0` 分鐘是不同值；`0` 會原樣保存。
+
+目前可用的 API：
+
+| Method + Path | 行為 |
+| --- | --- |
+| `GET /api/v1/bootstrap` | profile、尚待後續節點實作的 session／assessment 空值及資料筆數 |
+| `POST /api/v1/inbox` | 原子保存原文與冪等回執 |
+| `GET /api/v1/tasks` | 分頁、狀態、承諾及封存篩選 |
+| `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
+| `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
+| `PUT /api/v1/availability/:localDate` | 版本化儲存每日容量／可用時段 |
+| `GET/PATCH /api/v1/settings` | 讀取及版本化更新個人設定 |
+
+本機 Supabase 啟動後，先套用 migration：
+
+```sh
+SUPABASE_TELEMETRY_DISABLED=1 SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase db push --local
+```
+
+雙帳戶 RLS、冪等回執、舊版本回 409、容量 `0` 與循環依賴可直接驗證：
+
+```sh
+pnpm test:data-integrity
+SUPABASE_TELEMETRY_DISABLED=1 SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase db query --local -f tests/integration/audit-dev005.sql
+```
+
+API 的桌面及手機尺寸 E2E 由 `pnpm test:e2e` 執行。DEV-005 只提供資料模型、RLS 與 API；收件匣／任務 UI、完整任務編輯與每日容量表單分別留在 DEV-006 至 DEV-008。
+
 ## DEV-004 Google Calendar PoC
 
 PoC 頁面位於 `/dev/google-calendar-poc`，由 `GOOGLE_CALENDAR_POC_ENABLED=true` 啟用。它只要求 Google Calendar 的 FreeBusy 與 CalendarList read-only scopes。本機 token 保留於單一伺服器程序記憶體；Vercel Preview 因 serverless 執行特性，使用 AES-256-GCM 加密的 HttpOnly Cookie 保存 refresh token。兩者都不會把明文 token 寫入資料庫或瀏覽器可讀儲存。

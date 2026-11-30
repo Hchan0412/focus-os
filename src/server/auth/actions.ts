@@ -41,12 +41,17 @@ export async function signOut() {
 }
 
 export async function confirmTimezone(form: FormData) {
-  const { client } = await requireOwner({
+  const { client, user } = await requireOwner({
     writable: true,
     allowUnconfirmed: true,
   });
   const value = timezone.safeParse(form.get("timezone"));
   if (!value.success) redirect("/settings?status=invalid");
+  const { error: profileError } = await client
+    .from("profiles")
+    .update({ timezone: value.data })
+    .eq("user_id", user.id);
+  if (profileError) redirect("/settings?status=failed");
   const { error } = await client.auth.updateUser({
     data: { timezone: value.data },
   });
