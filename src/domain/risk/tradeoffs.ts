@@ -1,4 +1,5 @@
 import type { OverviewCommitment, OverviewOption } from "@/contracts/overview";
+import { formatDuration } from "@/lib/time/duration";
 
 function optionFor(
   commitment: OverviewCommitment,
@@ -10,7 +11,7 @@ function optionFor(
       id: `reduce-scope-${idSuffix}`,
       kind: "reduce_scope",
       title: `縮減「${commitment.title}」範圍`,
-      summary: `把非必要範圍縮至可交付部分，模型顯示可節省 ${commitment.shortfallMin} 分鐘。`,
+      summary: `把非必要範圍縮至可交付部分，模型顯示可節省 ${formatDuration(commitment.shortfallMin)}。`,
       affectedTaskIds,
       requiredChange: `由你確認「${commitment.title}」可少做哪些部分；目前任務內容未改變。`,
       estimatedMinutesSaved: commitment.shortfallMin,
@@ -30,9 +31,9 @@ function optionFor(
       id: `add-capacity-${idSuffix}`,
       kind: "add_capacity",
       title: `為「${commitment.title}」增加可用時間`,
-      summary: `在期限前增加至少 ${commitment.shortfallMin} 分鐘可工作時間，模型可補回落差。`,
+      summary: `在期限前增加至少 ${formatDuration(commitment.shortfallMin)}可工作時間，模型可補回落差。`,
       affectedTaskIds,
-      requiredChange: `由你改期或移除至少 ${commitment.shortfallMin} 分鐘的日曆行程，讓真實空檔增加。`,
+      requiredChange: `由你改期或移除至少 ${formatDuration(commitment.shortfallMin)}的日曆行程，讓真實空檔增加。`,
       estimatedMinutesSaved: commitment.shortfallMin,
       currentShortfallMin: commitment.shortfallMin,
       projectedShortfallMin: 0,

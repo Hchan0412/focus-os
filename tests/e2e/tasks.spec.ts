@@ -100,7 +100,7 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   await editor.getByLabel("期限類型").selectOption("hard");
   await editor.getByLabel("真實期限日期").fill("2026-12-08");
   await editor.getByLabel("目標日期（非承諾）").fill("2026-12-05");
-  await editor.getByLabel("剩餘工時（分鐘）").fill("45");
+  await editor.getByLabel("剩餘工時").fill("1 天 1 小時");
   await editor.getByRole("checkbox", { name: new RegExp(secondTitle) }).check();
   await editor.getByRole("button", { name: "儲存任務" }).click();
   await expect(page.getByText(/已儲存.*版本 2/)).toBeVisible();
@@ -120,7 +120,7 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   await expect(editor.getByLabel("目標日期（非承諾）")).toHaveValue(
     "2026-12-05",
   );
-  await expect(editor.getByLabel("剩餘工時（分鐘）")).toHaveValue("45");
+  await expect(editor.getByLabel("剩餘工時")).toHaveValue("1 天 1 小時");
   await expect(
     editor.getByRole("checkbox", { name: new RegExp(secondTitle) }),
   ).toBeChecked();
@@ -162,6 +162,7 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   });
   expect(archived.status).toBe(200);
   expect(archived.body.data.archivedAt).toBeTruthy();
+  expect(archived.body.data.remainingMin).toBe(1_500);
   expect(archived.body.data.dependsOnTaskIds).toHaveLength(1);
 
   await page.addStyleTag({

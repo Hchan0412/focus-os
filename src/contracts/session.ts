@@ -112,13 +112,13 @@ export const sessionFeedback = z
       context.addIssue({
         code: "custom",
         path: ["remainingMinutes"],
-        message: "回報部分完成時需要更新剩餘分鐘",
+        message: "回報部分完成時需要更新剩餘時間",
       });
     if (value.action === "estimate_changed" && value.remainingMinutes == null)
       context.addIssue({
         code: "custom",
         path: ["remainingMinutes"],
-        message: "調整估時時需要剩餘分鐘",
+        message: "調整估時時需要剩餘時間",
       });
   });
 

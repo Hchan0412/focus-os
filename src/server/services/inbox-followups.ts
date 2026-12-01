@@ -47,8 +47,8 @@ export function clarificationQuestions(
     questions.push({
       field: "estimate",
       question: choose([
-        `你估計完成「${title}」實際需要多少時間？可用「45 分鐘」或「2 小時」回答。`,
-        `為「${title}」預留多少時間才算合理？請給一個可核對的分鐘或小時數。`,
+        `你估計完成「${title}」實際需要多少時間？可用「45 分鐘」、「2 小時」或「1 天」回答。`,
+        `為「${title}」預留多少時間才算合理？請提供可核對的分鐘、小時或天數。`,
       ]),
     });
   if (draft.deadlineKind === "none" && draft.targetDate == null)

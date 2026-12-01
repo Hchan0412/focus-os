@@ -52,7 +52,7 @@ test("DEV-013 one sentence auto-fills and creates a task", async ({
   const expectedDate = nextWeekday(today, 2);
   await expect(draft.getByText("工作", { exact: true })).toBeVisible();
   await expect(draft.getByText(/真實期限/)).toBeVisible();
-  await expect(draft.getByText("120 分鐘")).toBeVisible();
+  await expect(draft.getByText("2 小時", { exact: true })).toBeVisible();
   await expect(draft.getByText("個人承諾")).toBeVisible();
   await page.screenshot({
     path: `docs/acceptance/dev-012-014/quick-capture-filled-${info.project.name}.png`,
@@ -208,7 +208,7 @@ test("DEV-012–014 shows editable draft and focus outcome actions", async ({
   });
   await page.getByRole("button", { name: "結束專注" }).click();
   const progressNote = "已完成客戶報告大綱，明天繼續整理數據";
-  await page.getByLabel("剩餘分鐘（選填）").fill("30");
+  await page.getByLabel("剩餘時間（選填）").fill("30 分鐘");
   await page.getByLabel("本次進度").fill(progressNote);
   await page.screenshot({
     path: `docs/acceptance/dev-012-014/focus-outcome-${info.project.name}.png`,

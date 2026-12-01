@@ -11,6 +11,7 @@ import {
   loadCachedRecommendation,
 } from "@/features/pwa/private-cache";
 import { PwaRuntime } from "@/features/pwa/pwa-runtime";
+import { formatDuration } from "@/lib/time/duration";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
 import type { SessionView } from "@/server/services/sessions";
 import { FocusNudge } from "./focus-nudge";
@@ -221,7 +222,7 @@ export function FocusCard({
                   </div>
                   <div>
                     <dt>本次建議專注</dt>
-                    <dd>{activeSession.suggestedMinutes} 分鐘</dd>
+                    <dd>{formatDuration(activeSession.suggestedMinutes)}</dd>
                   </div>
                 </dl>
                 {calendarRecommendationNotice(assessment.calendar) ? (
@@ -295,7 +296,8 @@ export function FocusCard({
               </dl>
               {cached.kind === "recommendation" ? (
                 <p className="calendar-recommendation-status">
-                  建議 {cached.suggestedMinutes} 分鐘 · {cached.nudge}
+                  建議 {formatDuration(cached.suggestedMinutes)} ·{" "}
+                  {cached.nudge}
                 </p>
               ) : null}
             </>
@@ -350,11 +352,12 @@ export function FocusCard({
               <div>
                 <dt>本次建議專注</dt>
                 <dd>
-                  {currentSessionMinutes(
-                    assessment,
-                    result.recommendation.suggestedMinutes,
-                  )}{" "}
-                  分鐘
+                  {formatDuration(
+                    currentSessionMinutes(
+                      assessment,
+                      result.recommendation.suggestedMinutes,
+                    ),
+                  )}
                 </dd>
               </div>
             </dl>

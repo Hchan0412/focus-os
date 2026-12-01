@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/time/duration";
 import { formatDateInTimeZone } from "../availability";
 import type {
   CapacityDay,
@@ -167,7 +168,8 @@ function riskReason(
     return "真實期限已過，但任務仍未完成";
   if (task.remainingMin == null)
     return "剩餘工時未知，無法確認能否在期限前完成";
-  if (risk === "high") return `在已知空檔下仍短缺 ${shortfallMin} 分鐘`;
+  if (risk === "high")
+    return `在已知空檔下仍短缺 ${formatDuration(shortfallMin)}`;
   if (risk === "unknown")
     return "期限前仍有空檔未知，不能宣稱一定可行或一定逾期";
   if (risk === "medium") return "仍可完成，但剩餘緩衝低於需求的 20%";

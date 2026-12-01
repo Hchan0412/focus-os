@@ -6,6 +6,7 @@ import type { ParsedInboxDraft } from "@/contracts/ai";
 import type { InboxKind, InboxStatus } from "@/contracts/domain";
 import { formatDraftDate } from "@/domain/tasks/text-parser";
 import { enqueueInboxCapture } from "@/features/pwa/private-cache";
+import { formatDuration } from "@/lib/time/duration";
 
 type CapturedItem = {
   id: string;
@@ -325,7 +326,7 @@ export function QuickCapture({ userId }: { userId: string }) {
               <dt>估時</dt>
               <dd>
                 {parsed.draft.originalEstimateMin
-                  ? `${parsed.draft.originalEstimateMin} 分鐘`
+                  ? formatDuration(parsed.draft.originalEstimateMin)
                   : "待補"}
               </dd>
             </div>

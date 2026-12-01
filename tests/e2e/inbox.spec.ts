@@ -50,7 +50,7 @@ test("DEV-006 captures on focus, persists, classifies and confirms in inbox", as
   await item.getByRole("button", { name: "確認為任務" }).click();
   await expect(item.getByLabel("任務名稱")).toHaveValue(rawText);
   await item.getByLabel("任務名稱").fill(taskTitle);
-  await item.getByLabel("預估分鐘（選填）").fill("10");
+  await item.getByLabel("預估時間（選填）").fill("10 分鐘");
   await item.getByRole("button", { name: "建立任務" }).click();
   await expect(item.locator(".inbox-status")).toHaveText("已轉為任務");
   await expect(

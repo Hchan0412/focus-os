@@ -15,6 +15,7 @@ import type {
   InboxItemType,
 } from "@/contracts/inbox-followup";
 import { formatDraftDate } from "@/domain/tasks/text-parser";
+import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
 
 export type InboxItemView = {
   id: string;
@@ -133,7 +134,7 @@ function draftForm(
     estimate:
       parsedDraft?.originalEstimateMin == null
         ? ""
-        : String(parsedDraft.originalEstimateMin),
+        : formatDuration(parsedDraft.originalEstimateMin),
   };
 }
 
@@ -404,6 +405,18 @@ export function InboxWorkspace({
       setFeedback({ type: "error", message: "請輸入真實期限日期。" });
       return;
     }
+    const estimate = parseDurationMinutes(estimateText);
+    if (estimate.error) {
+      setFeedback({ type: "error", message: estimate.error });
+      return;
+    }
+    if ((estimate.minutes ?? 0) > maxTaskEstimateMin) {
+      setFeedback({
+        type: "error",
+        message: `預估時間不可超過 ${formatDuration(maxTaskEstimateMin)}。`,
+      });
+      return;
+    }
     setActiveItemId(item.id);
     setFeedback(null);
     try {
@@ -426,8 +439,7 @@ export function InboxWorkspace({
               draft.deadlineKind === "none" ? null : draft.deadlineDate,
             targetDate:
               draft.deadlineKind === "none" ? draft.targetDate || null : null,
-            originalEstimateMin:
-              estimateText === "" ? null : Number(estimateText),
+            originalEstimateMin: estimate.minutes,
           }),
         },
       );
@@ -757,18 +769,17 @@ export function InboxWorkspace({
                             </select>
                           </label>
                           <label>
-                            <span>預估分鐘（選填）</span>
+                            <span>預估時間（選填）</span>
                             <input
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              max={maxTaskEstimateMin}
+                              type="text"
+                              inputMode="decimal"
                               value={draft?.estimate ?? ""}
                               onChange={(event) =>
                                 updateTaskDraft(item.id, {
                                   estimate: event.target.value,
                                 })
                               }
+                              placeholder="例如：30 分鐘或 2 小時"
                             />
                           </label>
                           <label className="confirm-description-field">

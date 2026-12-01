@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { OverviewCommitment, OverviewOption } from "@/contracts/overview";
+import { formatDuration } from "@/lib/time/duration";
 import type { OverviewView } from "@/server/services/overview";
 
 type ApiResponse<T> = {
@@ -55,11 +56,11 @@ function ProposalCard({
       <dl>
         <div>
           <dt>目前短缺</dt>
-          <dd>{option.currentShortfallMin} 分鐘</dd>
+          <dd>{formatDuration(option.currentShortfallMin)}</dd>
         </div>
         <div>
           <dt>模型調整後</dt>
-          <dd>{option.projectedShortfallMin} 分鐘</dd>
+          <dd>{formatDuration(option.projectedShortfallMin)}</dd>
         </div>
       </dl>
       <p>
@@ -324,7 +325,7 @@ export function OverviewWorkspace({
           <p className="eyebrow">不是時間表，是取捨</p>
           <h2 id="overview-risk-title">
             {overview.totalShortfallMin > 0
-              ? `目前共有 ${overview.totalShortfallMin} 分鐘承諾缺口`
+              ? `目前共有 ${formatDuration(overview.totalShortfallMin)}承諾缺口`
               : "目前沒有已確認的工時短缺"}
           </h2>
           <p>
@@ -339,7 +340,7 @@ export function OverviewWorkspace({
             <dd>
               {overview.capacity.effectiveMinutes == null
                 ? "未知"
-                : `${overview.capacity.effectiveMinutes} 分鐘`}
+                : formatDuration(overview.capacity.effectiveMinutes)}
             </dd>
           </div>
           <div>
@@ -400,14 +401,14 @@ export function OverviewWorkspace({
                     <dd>
                       {commitment.remainingMin == null
                         ? "未知"
-                        : `${commitment.remainingMin} 分鐘`}
+                        : formatDuration(commitment.remainingMin)}
                     </dd>
                   </div>
                   <div>
                     <dt>短缺</dt>
                     <dd>
                       {commitment.shortfallMin > 0
-                        ? `${commitment.shortfallMin} 分鐘`
+                        ? formatDuration(commitment.shortfallMin)
                         : commitment.uncertain
                           ? "未能確定"
                           : "0 分鐘"}

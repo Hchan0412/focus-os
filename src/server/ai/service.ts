@@ -16,6 +16,7 @@ import type {
   RecommendationDecision,
 } from "@/domain/decision/types";
 import { inferTaskCategory, parseTaskText } from "@/domain/tasks/text-parser";
+import { formatDuration } from "@/lib/time/duration";
 import { promptVersions } from "./prompts";
 import {
   type AIProvider,
@@ -159,15 +160,6 @@ function parseSmallChineseNumber(value: string) {
   return chineseDigits[value] ?? null;
 }
 
-function formatTaskDuration(minutes: number) {
-  const formattedMinutes = minutes.toLocaleString("en-US");
-  if (minutes % (24 * 60) === 0)
-    return `${minutes / (24 * 60)} 日（${formattedMinutes} 分鐘）`;
-  if (minutes % 60 === 0)
-    return `${minutes / 60} 小時（${formattedMinutes} 分鐘）`;
-  return `${formattedMinutes} 分鐘`;
-}
-
 function localFollowupUpdate(
   input: {
     task: FollowupTaskSnapshot;
@@ -209,7 +201,7 @@ function localFollowupUpdate(
   if (estimateMinutes != null) {
     patch.originalEstimateMin = estimateMinutes;
     if (input.task.remainingMin == null) patch.remainingMin = estimateMinutes;
-    changes.push(`估時更新為 ${formatTaskDuration(estimateMinutes)}`);
+    changes.push(`估時更新為 ${formatDuration(estimateMinutes)}`);
   }
 
   const category = inferTaskCategory(response, "unsorted");
@@ -262,7 +254,7 @@ function localFollowupUpdate(
       response,
     );
   if (asksForEstimate && patch.originalEstimateMin == null)
-    nextQuestion = "請再具體一點：這項工作大約需要多少分鐘、小時或日？";
+    nextQuestion = "請再具體一點：這項工作大約需要多少分鐘、小時或天？";
   else if (
     asksForDeadline &&
     patch.deadlineLocalDate == null &&

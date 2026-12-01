@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/time/duration";
 import { pendingDependencyIds, simulateDeadlines } from "./risk";
 import type {
   CandidateSummary,
@@ -68,7 +69,7 @@ function todayCapacity(snapshot: DecisionSnapshot): CapacitySummary {
     calendarState: capacity.calendarState,
     assumption:
       capacity.source === "calendar"
-        ? `依日曆忙碌時段自動計算，整日已知空檔為 ${availableMinutes} 分鐘。${calendarCaveat}`
+        ? `依日曆忙碌時段自動計算，整日已知空檔為 ${formatDuration(availableMinutes)}。${calendarCaveat}`
         : `日曆沒有提供足夠限制，未列入日曆的時間按開放日估算。${calendarCaveat}`,
   };
 }
@@ -358,7 +359,7 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
         ...baseResult,
         kind: "needs_context",
         reason: "有可承諾任務，但剩餘工時未知，無法安全判斷先做哪一項。",
-        question: "這項工作還需要多少分鐘？",
+        question: "這項工作還需要多少時間？",
         missingField: "remainingMinutes",
       };
     const blockedCount = candidates.filter((candidate) =>

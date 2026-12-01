@@ -9,6 +9,7 @@ import type {
   TaskStatus,
 } from "@/contracts/domain";
 import { maxTaskEstimateMin } from "@/contracts/domain";
+import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
 
 export type TaskView = {
   id: string;
@@ -154,8 +155,11 @@ function draftFromTask(
     deadlineDate: dateFromTask(task, task.deadlineTimezone ?? timezone),
     targetDate: task.targetDate ?? "",
     originalEstimate:
-      task.originalEstimateMin == null ? "" : String(task.originalEstimateMin),
-    remaining: task.remainingMin == null ? "" : String(task.remainingMin),
+      task.originalEstimateMin == null
+        ? ""
+        : formatDuration(task.originalEstimateMin),
+    remaining:
+      task.remainingMin == null ? "" : formatDuration(task.remainingMin),
     blockReason: task.blockReason ?? "",
     dependencyIds: dependencies
       .filter((dependency) => dependency.taskId === task.id)
@@ -166,11 +170,6 @@ function draftFromTask(
 function nullableText(value: string) {
   const trimmed = value.trim();
   return trimmed || null;
-}
-
-function nullableMinutes(value: string) {
-  if (value.trim() === "") return null;
-  return Number(value);
 }
 
 function formatDate(value: string) {
@@ -196,7 +195,7 @@ function deadlineLabel(task: TaskView, timezone: string) {
 }
 
 function minutesLabel(value: number | null) {
-  return value == null ? "未設定" : `${value} 分鐘`;
+  return value == null ? "未設定" : formatDuration(value);
 }
 
 function timestampLabel(value: string, timezone: string) {
@@ -361,6 +360,28 @@ export function TasksWorkspace({
       setFeedback({ type: "error", message: "受阻任務需要填寫原因。" });
       return;
     }
+    const originalEstimate = parseDurationMinutes(
+      selectedDraft.originalEstimate,
+    );
+    const remaining = parseDurationMinutes(selectedDraft.remaining);
+    if (originalEstimate.error || remaining.error) {
+      setFeedback({
+        type: "error",
+        message:
+          originalEstimate.error ?? remaining.error ?? "時間格式不正確。",
+      });
+      return;
+    }
+    if (
+      (originalEstimate.minutes ?? 0) > maxTaskEstimateMin ||
+      (remaining.minutes ?? 0) > maxTaskEstimateMin
+    ) {
+      setFeedback({
+        type: "error",
+        message: `估時及剩餘工時不可超過 ${formatDuration(maxTaskEstimateMin)}。`,
+      });
+      return;
+    }
 
     setSaving(true);
     setFeedback(null);
@@ -390,10 +411,8 @@ export function TasksWorkspace({
               deadlineTimezone:
                 selectedDraft.deadlineKind === "none" ? null : timezone,
               targetDate: nullableText(selectedDraft.targetDate),
-              originalEstimateMin: nullableMinutes(
-                selectedDraft.originalEstimate,
-              ),
-              remainingMin: nullableMinutes(selectedDraft.remaining),
+              originalEstimateMin: originalEstimate.minutes,
+              remainingMin: remaining.minutes,
               blockReason:
                 selectedDraft.status === "blocked"
                   ? nullableText(selectedDraft.blockReason)
@@ -614,7 +633,7 @@ export function TasksWorkspace({
                       <span className="task-list-meta">
                         {deadlineLabel(task, timezone)}
                         {task.remainingMin != null &&
-                          ` · 剩 ${task.remainingMin} 分鐘`}
+                          ` · 剩 ${formatDuration(task.remainingMin)}`}
                       </span>
                     </button>
                   </li>
@@ -744,38 +763,37 @@ export function TasksWorkspace({
                         </select>
                       </label>
                       <label>
-                        <span>估時（分鐘）</span>
+                        <span>估時</span>
                         <input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={maxTaskEstimateMin}
+                          type="text"
+                          inputMode="decimal"
                           value={selectedDraft.originalEstimate}
                           onChange={(event) =>
                             updateDraft({
                               originalEstimate: event.target.value,
                             })
                           }
+                          placeholder="例如：45 分鐘、2 小時或 3 天"
                         />
                         <small className="task-field-note">
                           系統估時
                           {selectedTask.adjustedEstimateMin == null
                             ? "：未設定"
-                            : `：${selectedTask.adjustedEstimateMin} 分鐘`}
-                          。同類可靠完成樣本達 5 筆後，新任務會使用校準倍率。
+                            : `：${formatDuration(selectedTask.adjustedEstimateMin)}`}
+                          。可輸入分鐘、小時、天或組合，例如「1 天 2
+                          小時」；未填單位時按分鐘處理。
                         </small>
                       </label>
                       <label>
-                        <span>剩餘工時（分鐘）</span>
+                        <span>剩餘工時</span>
                         <input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={maxTaskEstimateMin}
+                          type="text"
+                          inputMode="decimal"
                           value={selectedDraft.remaining}
                           onChange={(event) =>
                             updateDraft({ remaining: event.target.value })
                           }
+                          placeholder="例如：2 小時"
                         />
                       </label>
                       <label>

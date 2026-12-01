@@ -177,7 +177,7 @@ test("DEV-015–017 session timer, takeover, feedback and confirmed switch", asy
   });
 
   await page.getByRole("button", { name: "結束專注" }).click();
-  await page.getByLabel("剩餘分鐘（選填）").fill("");
+  await page.getByLabel("剩餘時間（選填）").fill("");
   await page.getByLabel("本次進度").fill("已完成第一段");
   await resetScroll(page);
   await page.screenshot({
@@ -304,7 +304,7 @@ test("DEV-017 taken-over window exposes only takeover and reconciles after finis
     });
 
     await privatePage.getByRole("button", { name: "結束專注" }).click();
-    await privatePage.getByLabel("剩餘分鐘（選填）").fill("");
+    await privatePage.getByLabel("剩餘時間（選填）").fill("");
     await privatePage.getByLabel("本次進度").fill("由私人視窗完成");
     await privatePage.getByRole("button", { name: "結束專注" }).last().click();
     await expect(

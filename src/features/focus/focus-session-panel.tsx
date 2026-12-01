@@ -11,6 +11,7 @@ import {
 import type { Device } from "@/contracts/domain";
 import type { SwitchReasonCode } from "@/contracts/session";
 import { activeSecondsAt, formatElapsedSeconds } from "@/domain/sessions/time";
+import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
 import type { SessionView } from "@/server/services/sessions";
 import { browserDeviceId } from "./device-id";
 
@@ -105,7 +106,9 @@ export function FocusSessionPanel({
     setSession(next);
     setReceivedAt(Date.now());
     setRemainingMinutes(
-      next.remainingMinutes == null ? "" : String(next.remainingMinutes),
+      next.remainingMinutes == null
+        ? ""
+        : formatDuration(next.remainingMinutes),
     );
   }, []);
 
@@ -367,21 +370,25 @@ export function FocusSessionPanel({
   function finishIncomplete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const note = progressNote.trim();
-    const remaining =
-      remainingMinutes.trim() === "" ? null : Number(remainingMinutes);
+    const parsedRemaining = parseDurationMinutes(remainingMinutes);
     if (!note) {
       setError("請先記錄本次進度。");
       return;
     }
-    if (remaining != null && (!Number.isInteger(remaining) || remaining < 0)) {
-      setError("剩餘分鐘必須是 0 或以上的整數。");
+    if (parsedRemaining.error) {
+      setError(parsedRemaining.error);
       return;
     }
-    void finishSession("partially_completed", remaining, note);
+    void finishSession("partially_completed", parsedRemaining.minutes, note);
   }
 
   async function previewSwitch() {
     if (!session || !deviceId || busy) return;
+    const parsedRemaining = parseDurationMinutes(remainingMinutes);
+    if (parsedRemaining.error) {
+      setError(parsedRemaining.error);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -397,9 +404,7 @@ export function FocusSessionPanel({
             note: switchNote.trim() || null,
             requestedTaskId: null,
             remainingMinutes:
-              remainingMinutes.trim() === ""
-                ? session.remainingMinutes
-                : Number(remainingMinutes),
+              parsedRemaining.minutes ?? session.remainingMinutes,
           },
           false,
         ),
@@ -418,6 +423,11 @@ export function FocusSessionPanel({
 
   async function confirmSwitch() {
     if (!session || !deviceId || !switchPreview || busy) return;
+    const parsedRemaining = parseDurationMinutes(remainingMinutes);
+    if (parsedRemaining.error) {
+      setError(parsedRemaining.error);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -430,10 +440,7 @@ export function FocusSessionPanel({
           reasonCode,
           note: switchNote.trim() || null,
           requestedTaskId: switchPreview.proposed.taskId,
-          remainingMinutes:
-            remainingMinutes.trim() === ""
-              ? session.remainingMinutes
-              : Number(remainingMinutes),
+          remainingMinutes: parsedRemaining.minutes ?? session.remainingMinutes,
         }),
       );
       applySession(result.session);
@@ -605,23 +612,26 @@ export function FocusSessionPanel({
           className="session-inline-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const remaining =
-              remainingMinutes.trim() === "" ? null : Number(remainingMinutes);
+            const parsedRemaining = parseDurationMinutes(remainingMinutes);
+            if (parsedRemaining.error) {
+              setError(parsedRemaining.error);
+              return;
+            }
             void recordFeedback(
-              remaining == null ? "blocked" : "estimate_changed",
+              parsedRemaining.minutes == null ? "blocked" : "estimate_changed",
               progressNote.trim() || "需要更多時間完成。",
-              remaining,
+              parsedRemaining.minutes,
             );
           }}
         >
           <label>
-            <span>更新剩餘分鐘</span>
+            <span>更新剩餘時間</span>
             <input
-              type="number"
-              min={0}
-              max={1_000_000}
+              type="text"
+              inputMode="decimal"
               value={remainingMinutes}
               onChange={(event) => setRemainingMinutes(event.target.value)}
+              placeholder="例如：2 小時"
               required
             />
           </label>
@@ -662,13 +672,13 @@ export function FocusSessionPanel({
             />
           </label>
           <label>
-            <span>剩餘分鐘（選填）</span>
+            <span>剩餘時間（選填）</span>
             <input
-              type="number"
-              min={0}
-              max={1_000_000}
+              type="text"
+              inputMode="decimal"
               value={remainingMinutes}
               onChange={(event) => setRemainingMinutes(event.target.value)}
+              placeholder="例如：2 小時"
             />
           </label>
           <div className="actions">
@@ -741,7 +751,7 @@ export function FocusSessionPanel({
                   切換到：<strong>{switchPreview.proposed.taskTitle}</strong>
                 </p>
                 <p>
-                  建議 {switchPreview.proposed.suggestedMinutes} 分鐘
+                  建議 {formatDuration(switchPreview.proposed.suggestedMinutes)}
                   {switchPreview.proposed.deadlineDate
                     ? ` · 期限 ${switchPreview.proposed.deadlineDate}`
                     : ""}

@@ -9,6 +9,7 @@ import {
   type TimedInterval,
   unionMinutes,
 } from "@/domain/availability";
+import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
 
 export type AvailabilityView = {
   id: string;
@@ -82,13 +83,6 @@ function busyValues(
   });
 }
 
-function durationLabel(minutes: number) {
-  if (minutes < 60) return `${minutes} 分鐘`;
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return remainder ? `${hours} 小時 ${remainder} 分鐘` : `${hours} 小時`;
-}
-
 function dateLabel(value: string) {
   if (!value) return "請選擇工作日期";
   return new Intl.DateTimeFormat("zh-HK", {
@@ -126,7 +120,7 @@ export function CapacityWorkspace({
   const [plannedMinutes, setPlannedMinutes] = useState(
     initialAvailability?.plannedMinutes == null
       ? ""
-      : String(initialAvailability.plannedMinutes),
+      : formatDuration(initialAvailability.plannedMinutes),
   );
   const [windows, setWindows] = useState<WindowDraft[]>(() =>
     intervalValues(initialAvailability?.windows ?? null, timezone),
@@ -147,7 +141,7 @@ export function CapacityWorkspace({
   function applyAvailability(next: AvailabilityView | null) {
     setAvailability(next);
     setPlannedMinutes(
-      next?.plannedMinutes == null ? "" : String(next.plannedMinutes),
+      next?.plannedMinutes == null ? "" : formatDuration(next.plannedMinutes),
     );
     setWindows(intervalValues(next?.windows ?? null, timezone));
     setBusyIntervals(busyValues(next?.manualBusyIntervals ?? null, timezone));
@@ -289,13 +283,24 @@ export function CapacityWorkspace({
   async function saveCapacity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || loading) return;
-    const planned =
-      plannedMinutes.trim() === "" ? null : Number(plannedMinutes);
+    const parsedPlanned = parseDurationMinutes(plannedMinutes);
+    if (parsedPlanned.error) {
+      setFeedback({ type: "error", message: parsedPlanned.error });
+      return;
+    }
+    const planned = parsedPlanned.minutes;
     if (planned == null && windows.length === 0 && busyIntervals.length === 0) {
       setFeedback({
         type: "error",
         message:
-          "請輸入每日分鐘、可用時段或忙碌區間。若要表示今天沒有容量，請輸入 0。",
+          "請輸入每日可工作時間、可用時段或忙碌區間。若要表示今天沒有容量，請輸入 0。",
+      });
+      return;
+    }
+    if (planned != null && planned > 1_440) {
+      setFeedback({
+        type: "error",
+        message: "每日可工作時間不可超過 1 天。",
       });
       return;
     }
@@ -385,10 +390,12 @@ export function CapacityWorkspace({
   const datePrefix = localDate === initialDate ? "今天" : "這天";
   const plannedState =
     plannedMinutes.trim() === ""
-      ? "尚未填寫每日可工作分鐘"
-      : Number(plannedMinutes) === 0
+      ? "尚未填寫每日可工作時間"
+      : parseDurationMinutes(plannedMinutes).minutes === 0
         ? `${datePrefix}明確為 0 分鐘`
-        : `${datePrefix}可工作 ${Number(plannedMinutes)} 分鐘`;
+        : `${datePrefix}可工作 ${formatDuration(
+            parseDurationMinutes(plannedMinutes).minutes ?? 0,
+          )}`;
 
   return (
     <div className="capacity-workspace">
@@ -411,7 +418,7 @@ export function CapacityWorkspace({
           className={`capacity-state ${
             plannedMinutes.trim() === ""
               ? "unknown"
-              : Number(plannedMinutes) === 0
+              : parseDurationMinutes(plannedMinutes).minutes === 0
                 ? "zero"
                 : "known"
           }`}
@@ -422,18 +429,18 @@ export function CapacityWorkspace({
           <p>
             {plannedMinutes.trim() === ""
               ? "未知不是 0；提供最少必要資料後才可用於後續推薦。"
-              : Number(plannedMinutes) === 0
+              : parseDurationMinutes(plannedMinutes).minutes === 0
                 ? "這是使用者明確表示今天沒有可工作時間。"
-                : "每日分鐘是當天上限；時段與忙碌區間會再收窄可用範圍。"}
+                : "每日可工作時間是上限；時段與忙碌區間會再收窄可用範圍。"}
           </p>
           <dl className="capacity-metrics">
             <div>
               <dt>可用時段合計</dt>
-              <dd>{durationLabel(windowMinutes)}</dd>
+              <dd>{formatDuration(windowMinutes)}</dd>
             </div>
             <div>
               <dt>扣除忙碌後</dt>
-              <dd>{durationLabel(netMinutes)}</dd>
+              <dd>{formatDuration(netMinutes)}</dd>
             </div>
             <div>
               <dt>資料來源</dt>
@@ -454,20 +461,18 @@ export function CapacityWorkspace({
           <div className="capacity-panel-heading">
             <div>
               <p className="eyebrow">每日預算</p>
-              <h2 id="daily-minutes-title">可工作分鐘</h2>
+              <h2 id="daily-minutes-title">可工作時間</h2>
             </div>
             {availability && <span>版本 {availability.version}</span>}
           </div>
           <label className="capacity-minutes-field">
-            <span>每日可工作分鐘（上限）</span>
+            <span>每日可工作時間（上限）</span>
             <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={1_440}
+              type="text"
+              inputMode="decimal"
               value={plannedMinutes}
               onChange={(event) => setPlannedMinutes(event.target.value)}
-              placeholder="留空代表尚未填寫"
+              placeholder="例如：8 小時；留空代表尚未填寫"
               disabled={saving || loading}
             />
           </label>

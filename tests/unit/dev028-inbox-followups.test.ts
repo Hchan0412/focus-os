@@ -77,7 +77,7 @@ describe("待處理收件箱", () => {
       originalEstimateMin: 180,
     });
     expect(result.output.changes).toContain("真實期限延後 2 天");
-    expect(result.output.changes).toContain("估時更新為 3 小時（180 分鐘）");
+    expect(result.output.changes).toContain("估時更新為 3 小時");
   });
 
   it("從整段回答一次更新類別、承諾、估時及剩餘工時", async () => {
@@ -118,7 +118,7 @@ describe("待處理收件箱", () => {
       remainingMin: 4_320,
     });
     expect(result.output.patch).not.toHaveProperty("description");
-    expect(result.output.changes).toContain("估時更新為 3 日（4,320 分鐘）");
+    expect(result.output.changes).toContain("估時更新為 3 天");
     expect(result.output.nextQuestion).toContain("實際截止日期");
   });
 

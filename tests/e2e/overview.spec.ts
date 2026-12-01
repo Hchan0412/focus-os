@@ -84,7 +84,9 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
   await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "風險總覽" })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
-  await expect(page.getByText(/分鐘承諾缺口/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /目前共有 .+承諾缺口/ }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "可行取捨方案" }),
   ).toBeVisible();

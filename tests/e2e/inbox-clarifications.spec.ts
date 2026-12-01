@@ -58,7 +58,7 @@ test("DEV-028 creates clarifications and applies a task update from an answer", 
     .first();
   await expect(appliedFollowUp.getByText("已套用更新")).toBeVisible();
   await expect(
-    appliedFollowUp.getByText("估時更新為 2 小時（120 分鐘）", {
+    appliedFollowUp.getByText("估時更新為 2 小時", {
       exact: true,
     }),
   ).toBeVisible();
@@ -150,7 +150,7 @@ test("DEV-028 stores multi-day school work in task fields instead of progress", 
     page.getByText("已套用目前可確認的更新，仍有下一條追問待回答。"),
   ).toBeVisible();
   await expect(
-    page.getByText("估時更新為 3 日（4,320 分鐘）", { exact: true }).first(),
+    page.getByText("估時更新為 3 天", { exact: true }).first(),
   ).toBeVisible();
 
   const tasks = await page.evaluate(async () => {

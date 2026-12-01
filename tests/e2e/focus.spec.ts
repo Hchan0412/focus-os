@@ -178,7 +178,9 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   expect(titleLayout.height).toBeLessThan(titleLayout.lineHeight * 1.35);
   await expect(page.getByText("建議原因")).toBeVisible();
   await expect(page.getByText("本次建議專注")).toBeVisible();
-  await expect(page.getByText(/^\d+ 分鐘$/)).toBeVisible();
+  await expect(
+    page.getByText(/^\d+ (?:分鐘|小時|天)(?: \d+ (?:小時|分鐘))?$/),
+  ).toBeVisible();
   await expect(page.locator("main").getByRole("link")).toHaveCount(1);
   await expect(page.getByText("完成條件")).toHaveCount(0);
   await expect(page.getByText(/今日可用/)).toHaveCount(0);
