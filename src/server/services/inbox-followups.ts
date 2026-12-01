@@ -128,6 +128,7 @@ function followupTask(row: Record<string, unknown>): FollowupTaskSnapshot {
     title: task.title,
     description: task.description,
     category: task.category,
+    commitment: task.commitment,
     deadlineKind: task.deadlineKind,
     deadlineLocalDate: task.deadlineLocalDate,
     targetDate: task.targetDate,

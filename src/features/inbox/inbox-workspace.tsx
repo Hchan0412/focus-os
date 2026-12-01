@@ -8,6 +8,7 @@ import type {
   InboxStatus,
   TaskCommitment,
 } from "@/contracts/domain";
+import { maxTaskEstimateMin } from "@/contracts/domain";
 import type {
   InboxAiUpdate,
   InboxAttentionStatus,
@@ -761,7 +762,7 @@ export function InboxWorkspace({
                               type="number"
                               inputMode="numeric"
                               min={1}
-                              max={1_440}
+                              max={maxTaskEstimateMin}
                               value={draft?.estimate ?? ""}
                               onChange={(event) =>
                                 updateTaskDraft(item.id, {

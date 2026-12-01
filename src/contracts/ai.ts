@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { devices, inboxKinds } from "./domain";
+import { devices, inboxKinds, maxTaskEstimateMin } from "./domain";
 
 export const aiCallStatuses = ["completed", "failed"] as const;
 export type AiCallStatus = (typeof aiCallStatuses)[number];
@@ -68,7 +68,7 @@ export const aiParseOutput = z
         reason: z.string().trim().min(1).max(300),
       })
       .nullable(),
-    estimateMinutes: z.number().int().min(1).max(1_440).nullable(),
+    estimateMinutes: z.number().int().min(1).max(maxTaskEstimateMin).nullable(),
     dateEvidence: z.string().trim().min(1).max(120).nullable(),
     unknownFields: z.array(z.string().trim().min(1).max(100)).max(10),
     assumptions: z.array(z.string().trim().min(1).max(300)).max(10),
@@ -113,6 +113,7 @@ export const aiTaskUpdatePatch = z
     title: z.string().trim().min(1).max(200).optional(),
     description: z.string().trim().max(10_000).nullable().optional(),
     category: z.string().trim().max(80).nullable().optional(),
+    commitment: z.enum(["unaccepted", "personal", "committed"]).optional(),
     deadlineKind: z.enum(["none", "hard", "soft"]).optional(),
     deadlineLocalDate: z.iso.date().nullable().optional(),
     targetDate: z.iso.date().nullable().optional(),
@@ -120,7 +121,7 @@ export const aiTaskUpdatePatch = z
       .number()
       .int()
       .min(0)
-      .max(1_440)
+      .max(maxTaskEstimateMin)
       .nullable()
       .optional(),
     remainingMin: z.number().int().min(0).max(1_000_000).nullable().optional(),
@@ -168,7 +169,12 @@ export const parsedInboxDraft = z
     deadlineKind: z.enum(["none", "hard", "soft"]),
     deadlineLocalDate: z.iso.date().nullable(),
     targetDate: z.iso.date().nullable(),
-    originalEstimateMin: z.number().int().min(1).max(1_440).nullable(),
+    originalEstimateMin: z
+      .number()
+      .int()
+      .min(1)
+      .max(maxTaskEstimateMin)
+      .nullable(),
     dateEvidence: z.string().trim().min(1).max(120).nullable(),
     assumptions: z.array(z.string().trim().min(1).max(300)).max(10),
     source: z.enum(["ai", "deterministic"]),

@@ -4,7 +4,7 @@ async function browserRequest(
   page: Page,
   path: string,
   options: {
-    method: "POST" | "PATCH" | "PUT";
+    method: "GET" | "POST" | "PATCH" | "PUT";
     idempotencyKey: string;
     data?: Record<string, unknown>;
   },
@@ -111,12 +111,17 @@ test("DEV-005 validates idempotency and optimistic versions through the API", as
 
   const availabilityDate =
     info.project.name === "mobile" ? "2026-12-02" : "2026-12-01";
-  const existingAvailability = await browserRequest<{
-    availability: { version: number } | null;
-  }>(page, `/api/v1/availability/${availabilityDate}`, {
-    method: "GET",
-    idempotencyKey: crypto.randomUUID(),
-  });
+  const existingAvailability = (await browserRequest(
+    page,
+    `/api/v1/availability/${availabilityDate}`,
+    {
+      method: "GET",
+      idempotencyKey: crypto.randomUUID(),
+    },
+  )) as {
+    status: number;
+    body: { data: { availability: { version: number } | null } };
+  };
   expect(existingAvailability.status).toBe(200);
   const availabilityResponse = await browserRequest(
     page,

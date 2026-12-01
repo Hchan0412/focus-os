@@ -15,7 +15,7 @@ import type {
   DecisionSnapshot,
   RecommendationDecision,
 } from "@/domain/decision/types";
-import { parseTaskText } from "@/domain/tasks/text-parser";
+import { inferTaskCategory, parseTaskText } from "@/domain/tasks/text-parser";
 import { promptVersions } from "./prompts";
 import {
   type AIProvider,
@@ -46,6 +46,7 @@ export type FollowupTaskSnapshot = {
   title: string;
   description: string | null;
   category: string | null;
+  commitment: "unaccepted" | "personal" | "committed";
   deadlineKind: "none" | "hard" | "soft";
   deadlineLocalDate: string | null;
   targetDate: string | null;
@@ -158,11 +159,22 @@ function parseSmallChineseNumber(value: string) {
   return chineseDigits[value] ?? null;
 }
 
+function formatTaskDuration(minutes: number) {
+  const formattedMinutes = minutes.toLocaleString("en-US");
+  if (minutes % (24 * 60) === 0)
+    return `${minutes / (24 * 60)} 日（${formattedMinutes} 分鐘）`;
+  if (minutes % 60 === 0)
+    return `${minutes / 60} 小時（${formattedMinutes} 分鐘）`;
+  return `${formattedMinutes} 分鐘`;
+}
+
 function localFollowupUpdate(
   input: {
     task: FollowupTaskSnapshot;
     question: string;
     response: string;
+    now: Date;
+    timezone: string;
   },
   reason: string,
 ): { output: AiTaskUpdateOutput; ai: AiMetadata } {
@@ -190,51 +202,80 @@ function localFollowupUpdate(
   }
 
   const parsedResponse = parseTaskText(response, {
-    now: new Date(),
-    timezone: "UTC",
+    now: input.now,
+    timezone: input.timezone,
   });
-  let estimateMinutes = parsedResponse.originalEstimateMin;
-  if (estimateMinutes == null) {
-    const estimate =
-      /([\d一二兩三四五六七八九十]{1,3})\s*(?:個)?(小時|鐘頭)/.exec(response);
-    const value = estimate ? parseSmallChineseNumber(estimate[1]) : null;
-    if (value != null && value > 0 && value <= 24) estimateMinutes = value * 60;
-  }
-  if (
-    estimateMinutes != null &&
-    /(多久|多少時間|估時|幾小時|幾分鐘|時間)/.test(input.question)
-  ) {
+  const estimateMinutes = parsedResponse.originalEstimateMin;
+  if (estimateMinutes != null) {
     patch.originalEstimateMin = estimateMinutes;
     if (input.task.remainingMin == null) patch.remainingMin = estimateMinutes;
-    changes.push(`估時更新為 ${estimateMinutes} 分鐘`);
+    changes.push(`估時更新為 ${formatTaskDuration(estimateMinutes)}`);
   }
 
-  const category = /(工作|學業|個人|社交)/.exec(response)?.[1];
-  if (category && /(類別|哪一類|分類)/.test(input.question)) {
+  const category = inferTaskCategory(response, "unsorted");
+  if (category && category !== input.task.category) {
     patch.category = category;
     changes.push(`類別更新為「${category}」`);
   }
 
-  if (Object.keys(patch).length === 0) {
-    const progress = `進度：${response}`;
-    const maximumExisting = Math.max(0, 10_000 - progress.length - 1);
-    patch.description = input.task.description
-      ? `${input.task.description.slice(0, maximumExisting)}\n${progress}`
-      : progress.slice(0, 10_000);
-    changes.push("已把最新進度記錄到任務說明");
+  const belongsToUser =
+    /(屬於我(?:本人|自己)?|係我(?:本人|自己)?|我嘅|我的(?:工作|任務)|我(?:本人|自己)?[^，。！？]{0,12}(?:要|需要|負責|完成|做))/.test(
+      response,
+    );
+  if (belongsToUser && input.task.commitment !== "personal") {
+    patch.commitment = "personal";
+    changes.push("承諾更新為「個人承諾」");
   }
 
+  const asksForDeadline = /(哪一天|期限|日期|截止)/.test(input.question);
+  const answersWithTargetIntent = /(目標|希望|打算|理想)/.test(response);
   if (
-    /(多久|多少時間|估時|幾小時|幾分鐘)/.test(input.question) &&
-    patch.originalEstimateMin == null
-  )
-    nextQuestion = "請再具體一點：這項工作大約需要多少小時或分鐘？";
+    parsedResponse.deadlineKind !== "none" &&
+    parsedResponse.deadlineLocalDate
+  ) {
+    patch.deadlineKind = parsedResponse.deadlineKind;
+    patch.deadlineLocalDate = parsedResponse.deadlineLocalDate;
+    patch.targetDate = null;
+    changes.push(`真實期限更新為 ${parsedResponse.deadlineLocalDate}`);
+  } else if (
+    asksForDeadline &&
+    !answersWithTargetIntent &&
+    parsedResponse.targetDate
+  ) {
+    patch.deadlineKind = "hard";
+    patch.deadlineLocalDate = parsedResponse.targetDate;
+    patch.targetDate = null;
+    changes.push(`真實期限更新為 ${parsedResponse.targetDate}`);
+  } else if (parsedResponse.targetDate && input.task.deadlineKind === "none") {
+    patch.targetDate = parsedResponse.targetDate;
+    changes.push(`建議目標日期更新為 ${parsedResponse.targetDate}`);
+  }
+
+  if (Object.keys(patch).length === 0) {
+    changes.push("回覆已記錄，但沒有找到可安全自動更新的任務欄位");
+  }
+
+  const asksForEstimate =
+    /(多久|多少時間|估時|幾小時|幾分鐘|幾天|多少天|時間)/.test(input.question);
+  const impliesAcademicDeadline =
+    /(assignment|功課|作業|論文|專題|project|課程|學校|學院|deadline|截止|提交)/i.test(
+      response,
+    );
+  if (asksForEstimate && patch.originalEstimateMin == null)
+    nextQuestion = "請再具體一點：這項工作大約需要多少分鐘、小時或日？";
   else if (
-    /(哪一天|期限|日期)/.test(input.question) &&
+    asksForDeadline &&
     patch.deadlineLocalDate == null &&
     patch.targetDate == null
   )
     nextQuestion = "請提供明確日期，並說明它是真實期限還是建議目標日期。";
+  else if (
+    impliesAcademicDeadline &&
+    input.task.deadlineKind === "none" &&
+    patch.deadlineLocalDate == null
+  )
+    nextQuestion =
+      "我已辨識這是需要按期限交付的工作。請補充實際截止日期；我會把期限類型設為真實期限。";
 
   return {
     output: {
@@ -430,8 +471,13 @@ function validTaskUpdate(
     output.patch.deadlineLocalDate === undefined
       ? task.deadlineLocalDate
       : output.patch.deadlineLocalDate;
+  const nextTargetDate =
+    output.patch.targetDate === undefined
+      ? task.targetDate
+      : output.patch.targetDate;
   if (nextDeadlineKind !== "none" && !nextDeadlineDate) return false;
   if (nextDeadlineKind === "none" && nextDeadlineDate) return false;
+  if (nextDeadlineKind !== "none" && nextTargetDate) return false;
   if (
     output.patch.originalEstimateMin != null &&
     (!Number.isInteger(output.patch.originalEstimateMin) ||
@@ -460,11 +506,14 @@ export async function interpretInboxFollowup(
     now?: Date;
   },
 ): Promise<{ output: AiTaskUpdateOutput; ai: AiMetadata }> {
+  const now = options.now ?? new Date();
   const fallback = localFollowupUpdate(
     {
       task: options.task,
       question: options.question,
       response: options.response,
+      now,
+      timezone: options.profile.timezone,
     },
     "AI 未使用，已用本地規則解讀回覆。",
   );
@@ -472,11 +521,16 @@ export async function interpretInboxFollowup(
   if (!provider) return fallback;
   if (!options.profile.aiConsent)
     return localFollowupUpdate(
-      options,
+      {
+        task: options.task,
+        question: options.question,
+        response: options.response,
+        now,
+        timezone: options.profile.timezone,
+      },
       "尚未同意使用 AI，已用本地規則解讀回覆。",
     );
 
-  const now = options.now ?? new Date();
   const localDate = formatDateInTimeZone(now, options.profile.timezone);
   let requestId: string | null = null;
   try {
@@ -492,6 +546,7 @@ export async function interpretInboxFollowup(
         title: options.task.title,
         description: options.task.description,
         category: options.task.category,
+        commitment: options.task.commitment,
         deadlineKind: options.task.deadlineKind,
         deadlineLocalDate: options.task.deadlineLocalDate,
         targetDate: options.task.targetDate,
@@ -506,7 +561,24 @@ export async function interpretInboxFollowup(
       timezone: options.profile.timezone,
     };
     const result = await provider.updateTask(input);
-    if (!validTaskUpdate(options.task, result.data))
+    const mergedPatch = {
+      ...result.data.patch,
+      ...fallback.output.patch,
+    };
+    if (
+      mergedPatch.deadlineKind !== undefined &&
+      mergedPatch.deadlineKind !== "none"
+    )
+      mergedPatch.targetDate = null;
+    const mergedOutput: AiTaskUpdateOutput = {
+      ...result.data,
+      patch: mergedPatch,
+      changes: Array.from(
+        new Set([...result.data.changes, ...fallback.output.changes]),
+      ).slice(0, 10),
+      nextQuestion: result.data.nextQuestion ?? fallback.output.nextQuestion,
+    };
+    if (!validTaskUpdate(options.task, mergedOutput))
       throw new AiProviderError(
         "invalid_output",
         false,
@@ -521,7 +593,7 @@ export async function interpretInboxFollowup(
       fallbackReason: null,
     });
     return {
-      output: result.data,
+      output: mergedOutput,
       ai: usedMetadata({
         model: result.model,
         promptVersion: result.promptVersion,
@@ -541,7 +613,16 @@ export async function interpretInboxFollowup(
         fallbackReason: reason,
       });
     }
-    return localFollowupUpdate(options, `${reason} 已用本地規則解讀回覆。`);
+    return localFollowupUpdate(
+      {
+        task: options.task,
+        question: options.question,
+        response: options.response,
+        now,
+        timezone: options.profile.timezone,
+      },
+      `${reason} 已用本地規則解讀回覆。`,
+    );
   }
 }
 

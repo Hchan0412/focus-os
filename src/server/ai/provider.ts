@@ -115,6 +115,7 @@ export type TaskUpdateInput = {
     title: string;
     description: string | null;
     category: string | null;
+    commitment: "unaccepted" | "personal" | "committed";
     deadlineKind: "none" | "hard" | "soft";
     deadlineLocalDate: string | null;
     targetDate: string | null;
@@ -389,11 +390,12 @@ export class DeepSeekProvider implements AIProvider {
             title: "optional string",
             description: "optional string|null",
             category: "optional string|null",
+            commitment: "optional unaccepted|personal|committed",
             deadlineKind: "optional none|hard|soft",
             deadlineLocalDate: "optional YYYY-MM-DD|null",
             targetDate: "optional YYYY-MM-DD|null",
-            originalEstimateMin: "optional integer|null",
-            remainingMin: "optional integer|null",
+            originalEstimateMin: "optional integer 0-1000000|null",
+            remainingMin: "optional integer 0-1000000|null",
           },
           changes: ["string"],
           nextQuestion: "string|null",

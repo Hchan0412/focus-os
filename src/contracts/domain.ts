@@ -38,6 +38,7 @@ export type TaskCommitment = (typeof commitments)[number];
 export type DeadlineKind = (typeof deadlineKinds)[number];
 export const devices = ["mac", "iphone", "ipad"] as const;
 export type Device = (typeof devices)[number];
+export const maxTaskEstimateMin = 1_000_000;
 
 const nullableText = (maximum: number) =>
   z.string().trim().max(maximum).nullable().optional();
@@ -231,7 +232,12 @@ export const inboxConfirm = z
     deadlineKind: z.enum(deadlineKinds).default("none"),
     deadlineLocalDate: isoDate.nullable().optional(),
     targetDate: isoDate.nullable().optional(),
-    originalEstimateMin: z.number().int().min(1).max(1_440).nullable(),
+    originalEstimateMin: z
+      .number()
+      .int()
+      .min(1)
+      .max(maxTaskEstimateMin)
+      .nullable(),
   })
   .strict()
   .superRefine((value, context) => {

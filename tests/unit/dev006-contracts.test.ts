@@ -36,6 +36,14 @@ describe("DEV-006 inbox contracts", () => {
         title: "建立任務",
       }).success,
     ).toBe(false);
+
+    expect(
+      inboxConfirm.safeParse({
+        expectedVersion: 2,
+        title: "Assignment 3",
+        originalEstimateMin: 4_320,
+      }).success,
+    ).toBe(true);
   });
 
   it("applies bounded inbox list pagination defaults", () => {

@@ -3,7 +3,7 @@ export const promptVersions = {
   recommend: "dev014-recommend-v3",
   decompose: "dev014-decompose-v1",
   nudge: "dev014-nudge-v3",
-  updateTask: "dev028-update-task-v1",
+  updateTask: "dev028-update-task-v2",
   clarifyTask: "dev028-clarify-task-v1",
 } as const;
 
@@ -60,16 +60,36 @@ action must be small enough to begin immediately. Return the supplied task ID
 unchanged and do not recommend another task.`;
 
 export const updateTaskSystemPrompt = `${baseline}
-Interpret the user's answer to a task clarification or follow-up question.
-Return only a strict patch for the supplied task ID. Update a field only when
-the answer and supplied context provide enough evidence. Never invent a date,
-estimate, commitment, financial amount or completion status. Resolve relative
-dates using the supplied current date, timezone and existing task deadline.
+Interpret the user's full answer to a task clarification or follow-up question,
+not only the field named in the question. Return every independently supported
+field in the strict task patch. Do not put an actionable fact only in the task
+description or progress note when a dedicated field exists.
+
+Convert duration to originalEstimateMin using exact units: one minute is 1,
+one hour is 60, one day is 1440, and one week is 10080. A phrase such as
+"大概需要 3 天完成" means an effort estimate of 4320 minutes, not a deadline
+three minutes from now. Use remainingMin only when the user states how much
+work remains or when the original estimate is newly supplied and remaining work
+is otherwise unknown.
+
+Infer category 學業 for school assignments, homework, coursework or subjects
+such as RCM. Infer commitment personal when the user clearly says the work
+belongs to them or they themselves need to complete it.
+
+School assignments normally imply a real deadline, but the actual date must
+come from the user or supplied context. If a real-deadline intent is clear but
+no date is available, do not invent a date and do not set deadlineKind to hard.
+Instead update the other supported fields and use nextQuestion to request the
+exact deadline date. Only set deadlineKind and deadlineLocalDate together when
+the date is known. Resolve relative dates using the supplied current date,
+timezone and existing task deadline.
+
 For a delay such as "推遲兩天", move the existing real deadline by two days only
 when an existing deadline is supplied; otherwise ask a follow-up question.
 Use nextQuestion when essential information remains missing. Summarize the
-inferred progress in Traditional Chinese and list the concrete task fields that
-will change. Do not modify task dependencies, priority scores or allowed devices.`;
+applied changes in Traditional Chinese and list the concrete database fields
+that will change. Do not modify task dependencies, priority scores or allowed
+devices.`;
 
 export const clarifyTaskSystemPrompt = `${baseline}
 Create the smallest set of useful clarification questions for this newly

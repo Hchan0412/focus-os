@@ -195,6 +195,7 @@ describe("DEV-012 AI provider reliability", () => {
         title: "客戶報告",
         description: null,
         category: "工作",
+        commitment: "personal",
         deadlineKind: "none",
         deadlineLocalDate: null,
         targetDate: null,
@@ -399,6 +400,7 @@ describe("DEV-012 AI provider reliability", () => {
         title: "客戶報告",
         description: null,
         category: "工作",
+        commitment: "personal",
         deadlineKind: "hard",
         deadlineLocalDate: "2026-12-10",
         targetDate: null,
@@ -415,6 +417,74 @@ describe("DEV-012 AI provider reliability", () => {
     expect(result.data.patch).toMatchObject({
       deadlineLocalDate: "2026-12-12",
       originalEstimateMin: 180,
+    });
+  });
+
+  it("accepts multi-day effort and ownership in a task update", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            model: "deepseek-flash",
+            usage: {
+              prompt_tokens: 50,
+              completion_tokens: 20,
+              total_tokens: 70,
+            },
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    taskId: eligibleTaskId,
+                    summary: "已更新學業類別、本人承諾及三日估時。",
+                    patch: {
+                      category: "學業",
+                      commitment: "personal",
+                      originalEstimateMin: 4_320,
+                      remainingMin: 4_320,
+                    },
+                    changes: [
+                      "類別更新為「學業」",
+                      "承諾更新為「個人承諾」",
+                      "估時更新為 3 日（4,320 分鐘）",
+                    ],
+                    nextQuestion: "請補充實際截止日期。",
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const provider = new DeepSeekProvider(runtime, fetchImpl);
+    const result = await provider.updateTask({
+      taskId: eligibleTaskId,
+      task: {
+        title: "Assignment 3",
+        description: null,
+        category: null,
+        commitment: "unaccepted",
+        deadlineKind: "none",
+        deadlineLocalDate: null,
+        targetDate: null,
+        originalEstimateMin: null,
+        remainingMin: null,
+      },
+      itemType: "clarification",
+      question: "請補充這項工作的類別和估時。",
+      response: "這是學校RCM科的Assignment3，我大概需要3天完成",
+      now: now.toISOString(),
+      localDate,
+      timezone: "Asia/Hong_Kong",
+    });
+
+    expect(result.data.patch).toMatchObject({
+      category: "學業",
+      commitment: "personal",
+      originalEstimateMin: 4_320,
+      remainingMin: 4_320,
     });
   });
 

@@ -419,6 +419,47 @@ test("DEV-019 selection creates a pending action without changing the task", asy
   );
   assert.equal(replayedClarifications.error, null);
   assert.deepEqual(replayedClarifications.data.items, []);
+  const learnedFromAnswer = await ownerClient.rpc("apply_inbox_followup", {
+    p_inbox_id: clarifications.data.items[0].id,
+    p_expected_inbox_version: clarifications.data.items[0].version,
+    p_expected_task_version: progressed.data.task.version,
+    p_task_patch: {
+      category: "學業",
+      commitment: "personal",
+      original_estimate_min: 4_320,
+      adjusted_estimate_min: 6_480,
+      remaining_min: 4_320,
+    },
+    p_response_text: "這是學校RCM科的Assignment3，我大概需要3天完成",
+    p_ai_update: {
+      source: "deterministic",
+      summary: "已更新學業類別、本人承諾及三日估時。",
+      changes: [
+        "類別更新為「學業」",
+        "承諾更新為「個人承諾」",
+        "估時更新為 3 日（4,320 分鐘）",
+      ],
+      nextQuestion: "請補充實際截止日期。",
+      ai: {
+        requested: false,
+        used: false,
+        model: null,
+        promptVersion: null,
+        latencyMs: null,
+        fallbackReason: "integration fixture",
+      },
+    },
+    p_next_question: "請補充實際截止日期。",
+    p_mutation_id: randomUUID(),
+    p_request_hash: "f".repeat(64),
+  });
+  assert.equal(learnedFromAnswer.error, null);
+  assert.equal(learnedFromAnswer.data.ok, true);
+  assert.equal(learnedFromAnswer.data.task.category, "學業");
+  assert.equal(learnedFromAnswer.data.task.commitment, "personal");
+  assert.equal(learnedFromAnswer.data.task.original_estimate_min, 4_320);
+  assert.equal(learnedFromAnswer.data.task.adjusted_estimate_min, 6_480);
+  assert.equal(learnedFromAnswer.data.task.remaining_min, 4_320);
 
   const hidden = await otherClient.from("tradeoff_proposals").select("id");
   assert.equal(hidden.error, null);

@@ -8,6 +8,7 @@ import type {
   TaskCommitment,
   TaskStatus,
 } from "@/contracts/domain";
+import { maxTaskEstimateMin } from "@/contracts/domain";
 
 export type TaskView = {
   id: string;
@@ -748,7 +749,7 @@ export function TasksWorkspace({
                           type="number"
                           inputMode="numeric"
                           min={0}
-                          max={1_440}
+                          max={maxTaskEstimateMin}
                           value={selectedDraft.originalEstimate}
                           onChange={(event) =>
                             updateDraft({
@@ -770,7 +771,7 @@ export function TasksWorkspace({
                           type="number"
                           inputMode="numeric"
                           min={0}
-                          max={1_440}
+                          max={maxTaskEstimateMin}
                           value={selectedDraft.remaining}
                           onChange={(event) =>
                             updateDraft({ remaining: event.target.value })

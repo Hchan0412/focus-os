@@ -1,5 +1,5 @@
 import type { ParsedInboxDraft } from "@/contracts/ai";
-import type { InboxKind } from "@/contracts/domain";
+import { type InboxKind, maxTaskEstimateMin } from "@/contracts/domain";
 import { formatDateInTimeZone } from "@/domain/availability";
 
 const weekdayNames: Record<string, number> = {
@@ -66,6 +66,16 @@ function parseDateExpression(rawText: string, today: string) {
     if (value) return { value, evidence: explicit[0] };
   }
 
+  const chineseExplicit = /(\d{4})年(\d{1,2})月(\d{1,2})[日號]?/.exec(rawText);
+  if (chineseExplicit) {
+    const value = localDate(
+      Number(chineseExplicit[1]),
+      Number(chineseExplicit[2]),
+      Number(chineseExplicit[3]),
+    );
+    if (value) return { value, evidence: chineseExplicit[0] };
+  }
+
   const monthDay = /(\d{1,2})月(\d{1,2})[日號]?/.exec(rawText);
   if (monthDay) {
     const year = Number(today.slice(0, 4));
@@ -109,10 +119,25 @@ function parseDateExpression(rawText: string, today: string) {
 function parseEstimate(rawText: string) {
   const hours = /(\d+(?:\.\d+)?)\s*(?:小時|鐘頭|hr|hours?)/i.exec(rawText);
   if (hours)
-    return Math.max(1, Math.min(1_440, Math.ceil(Number(hours[1]) * 60)));
+    return Math.max(
+      1,
+      Math.min(maxTaskEstimateMin, Math.ceil(Number(hours[1]) * 60)),
+    );
+  const days =
+    /(?:需要|預計|大概|大約|預估|花費|要用|會用|用|花)\s*(\d+)\s*(?:天|日)(?:\s*(?:完成|工作|時間|份量))?|(\d+)\s*(?:天|日)\s*(?:完成|工作|時間|份量)/i.exec(
+      rawText,
+    );
+  if (days) {
+    const value = Number(days[1] ?? days[2]);
+    return Math.max(
+      1,
+      Math.min(maxTaskEstimateMin, Math.ceil(value * 24 * 60)),
+    );
+  }
   if (/半(?:個)?小時/.test(rawText)) return 30;
   const minutes = /(\d+)\s*(?:分鐘|分|min|minutes?)/i.exec(rawText);
-  if (minutes) return Math.max(1, Math.min(1_440, Number(minutes[1])));
+  if (minutes)
+    return Math.max(1, Math.min(maxTaskEstimateMin, Number(minutes[1])));
   return null;
 }
 
@@ -124,7 +149,11 @@ function detectKind(rawText: string): InboxKind {
 }
 
 export function inferTaskCategory(rawText: string, kind: InboxKind) {
-  if (/(功課|作業|考試|論文|學校|課堂|學期|教授|老師)/.test(rawText))
+  if (
+    /(功課|作業|考試|論文|學校|課堂|學期|教授|老師|assignment|coursework|RCM)/i.test(
+      rawText,
+    )
+  )
     return "學業";
   if (/(客戶|公司|老闆|同事|會議|提案|匯報|報告|專案)/.test(rawText))
     return "工作";
@@ -141,6 +170,10 @@ function titleFromText(rawText: string, dateEvidence: string | null) {
   title = title
     .replace(
       /(半(?:個)?小時|\d+(?:\.\d+)?\s*(?:小時|鐘頭|hr|hours?)|(\d+)\s*(?:分鐘|分|min|minutes?))/gi,
+      " ",
+    )
+    .replace(
+      /(?:需要|預計|大概|大約|預估|花費|要用|會用|用|花)?\s*\d+\s*(?:天|日)\s*(?:完成|工作|時間|份量)?/gi,
       " ",
     )
     .replace(/(預計|大約|約|需要)\s*$/i, "")
