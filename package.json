@@ -19,6 +19,7 @@
     "test:decision": "node --test tests/integration/dev009-011-assessment-workflow.mjs",
     "test:ai": "node --test tests/integration/dev012-014-ai-workflow.mjs",
     "test:sessions": "node --test tests/integration/dev015-017-session-workflow.mjs",
+    "test:calendar-risk-estimation": "node --test tests/integration/dev018-020-workflow.mjs",
     "test:google-calendar": "node --experimental-strip-types --test tests/integration/google-calendar/client.test.mjs",
     "test:e2e": "node tests/integration/run-auth-e2e.mjs",
     "build": "next build"

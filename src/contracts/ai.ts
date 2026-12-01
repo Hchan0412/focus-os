@@ -108,6 +108,34 @@ export const aiNudgeOutput = z.strictObject({
 });
 export type AiNudgeOutput = z.infer<typeof aiNudgeOutput>;
 
+export const aiTaskUpdatePatch = z
+  .strictObject({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().max(10_000).nullable().optional(),
+    category: z.string().trim().max(80).nullable().optional(),
+    deadlineKind: z.enum(["none", "hard", "soft"]).optional(),
+    deadlineLocalDate: z.iso.date().nullable().optional(),
+    targetDate: z.iso.date().nullable().optional(),
+    originalEstimateMin: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_440)
+      .nullable()
+      .optional(),
+    remainingMin: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, "任務更新不可為空白");
+
+export const aiTaskUpdateOutput = z.strictObject({
+  taskId: z.uuid(),
+  summary: z.string().trim().min(1).max(500),
+  patch: aiTaskUpdatePatch,
+  changes: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
+  nextQuestion: z.string().trim().min(1).max(500).nullable(),
+});
+export type AiTaskUpdateOutput = z.infer<typeof aiTaskUpdateOutput>;
+
 export const parsedInboxDraft = z
   .strictObject({
     schemaVersion: z.literal(1),

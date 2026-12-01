@@ -53,6 +53,7 @@ export type CapacityDay = {
   plannedMinutes: number | null;
   source: "manual" | "calendar" | "history" | "profile" | "context";
   confidence: "unknown" | "estimated" | "confirmed";
+  calendarState?: string;
 };
 
 export type DecisionSnapshot = {
@@ -65,6 +66,16 @@ export type DecisionSnapshot = {
   tasks: DecisionTask[];
   dependencies: TaskDependency[];
   capacityDays: CapacityDay[];
+  calendar?: {
+    state: string;
+    lastSuccessAt: string | null;
+    coverageStart: string | null;
+    coverageEnd: string | null;
+    stale: boolean;
+    coverageIncomplete: boolean;
+    reauthorizationRequired: boolean;
+    sourceErrorCount: number;
+  };
   profile: {
     defaultDailyWorkMinutes: number | null;
     capacityBuffer: number;
@@ -117,6 +128,7 @@ export type CapacitySummary = {
   source: CapacityDay["source"] | "none";
   confidence: CapacityDay["confidence"];
   assumption: string;
+  calendarState?: string;
 };
 
 export type Recommendation = {

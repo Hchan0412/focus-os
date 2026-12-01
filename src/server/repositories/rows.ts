@@ -6,6 +6,11 @@ import type {
   TaskCommitment,
   TaskStatus,
 } from "@/contracts/domain";
+import type {
+  InboxAiUpdate,
+  InboxAttentionStatus,
+  InboxItemType,
+} from "@/contracts/inbox-followup";
 
 type DatabaseRow = Record<string, unknown>;
 
@@ -51,6 +56,19 @@ export function inboxDto(row: DatabaseRow) {
     kind: value<InboxKind>(row, "kind"),
     status: value<InboxStatus>(row, "status"),
     parsedDraft: value<Record<string, unknown> | null>(row, "parsed_draft"),
+    itemType: value<InboxItemType>(row, "item_type"),
+    attentionStatus: value<InboxAttentionStatus | null>(
+      row,
+      "attention_status",
+    ),
+    question: value<string | null>(row, "question"),
+    latestResponse: value<string | null>(row, "latest_response"),
+    aiUpdate: value<InboxAiUpdate | null>(row, "ai_update"),
+    followupContext: value<Record<string, unknown> | null>(
+      row,
+      "followup_context",
+    ),
+    resolvedAt: value<string | null>(row, "resolved_at"),
     linkedTaskId: value<string | null>(row, "linked_task_id"),
     clientMutationId: value<string>(row, "client_mutation_id"),
     createdAt: value<string>(row, "created_at"),

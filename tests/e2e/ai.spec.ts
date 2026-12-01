@@ -61,7 +61,10 @@ test("DEV-013 one sentence auto-fills and creates a task", async ({
 
   await draft.getByRole("button", { name: "建立這個任務" }).click();
   await expect(
-    page.getByText(`已建立「${taskTitle}」，不需要再填寫任務表。`),
+    page.getByText(new RegExp(`已建立「${taskTitle}」，`)),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /回答 \d+ 條 AI 追問/ }),
   ).toBeVisible();
 
   const tasks = await page.evaluate(async () => {

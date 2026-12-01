@@ -1,0 +1,101 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("電郵").fill(process.env.E2E_OWNER_EMAIL ?? "");
+  await page.getByLabel("密碼").fill(process.env.E2E_PASSWORD ?? "");
+  await page.getByRole("button", { name: "登入" }).click();
+  await page.waitForURL(/\/(focus|settings)$/);
+  if (page.url().endsWith("/settings")) {
+    await page.getByLabel("工作時區").fill("Asia/Hong_Kong");
+    await page.getByRole("button", { name: "確認時區" }).click();
+    await page.waitForURL(/\/focus$/);
+  }
+}
+
+test("DEV-028 creates clarifications and applies a task update from an answer", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await login(page);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const title = `整理客戶資料 ${suffix}`;
+
+  await page.getByLabel("快速記錄一句話").fill(title);
+  await page.getByRole("button", { name: "記下" }).click();
+  await expect(page.locator(".quick-capture-draft")).toBeVisible();
+  await page.getByRole("button", { name: "建立這個任務" }).click();
+  await expect(page.getByText(/條 AI 追問在收件匣/)).toBeVisible();
+  await page.getByRole("link", { name: /回答 \d+ 條 AI 追問/ }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  const followUp = page
+    .locator(".followup-card")
+    .filter({ hasText: title })
+    .filter({ hasText: "多少時間" })
+    .first();
+  await expect(followUp).toBeVisible();
+  await expect(followUp.getByText(/多少時間/)).toBeVisible();
+  await followUp
+    .getByLabel("回答或更新進展")
+    .fill("大約需要 2 小時，完成時要交一份客戶摘要。");
+  await followUp.getByRole("button", { name: "交給 AI 更新任務" }).click();
+  await expect(page.getByText(`已根據回覆更新「${title}」。`)).toBeVisible();
+  await page.getByRole("button", { name: "顯示已處理" }).click();
+  const appliedFollowUp = page
+    .locator(".followup-card")
+    .filter({ hasText: title })
+    .filter({ hasText: "多少時間" })
+    .first();
+  await expect(appliedFollowUp.getByText("已套用更新")).toBeVisible();
+  await expect(
+    appliedFollowUp.getByText("估時更新為 120 分鐘", { exact: true }),
+  ).toBeVisible();
+
+  const tasks = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/tasks?limit=100");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(tasks.status).toBe(200);
+  const task = tasks.body.data.items.find(
+    (item: { title: string }) => item.title === title,
+  );
+  expect(task).toMatchObject({
+    originalEstimateMin: 120,
+    adjustedEstimateMin: 180,
+  });
+
+  await page.addStyleTag({
+    content:
+      ".skip, aside { display: none !important; } main { margin-left: 0 !important; }",
+  });
+  await page.locator(".followup-card").evaluateAll((cards, targetTitle) => {
+    for (const card of cards)
+      if (!card.textContent?.includes(targetTitle)) card.remove();
+  }, title);
+  await page.locator(".inbox-list li").evaluateAll((items, targetTitle) => {
+    for (const item of items)
+      if (!item.textContent?.includes(targetTitle)) item.remove();
+  }, title);
+  await page.screenshot({
+    path: `docs/acceptance/dev-028/inbox-clarification-${info.project.name}.png`,
+    fullPage: true,
+  });
+
+  if (task) {
+    const archived = await page.evaluate(
+      async ({ taskId, version }) => {
+        const response = await fetch(`/api/v1/tasks/${taskId}`, {
+          method: "DELETE",
+          headers: {
+            "Idempotency-Key": crypto.randomUUID(),
+            "X-Expected-Version": String(version),
+          },
+        });
+        return response.status;
+      },
+      { taskId: task.id, version: task.version },
+    );
+    expect(archived).toBe(200);
+  }
+});

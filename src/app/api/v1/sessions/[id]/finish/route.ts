@@ -14,6 +14,7 @@ import { apiError, apiSuccess } from "@/lib/api/response";
 import { apiUser } from "@/server/auth/api";
 import { callMutation, databaseProblem } from "@/server/repositories/mutations";
 import { taskDto } from "@/server/repositories/rows";
+import { refreshEstimationProfiles } from "@/server/services/estimation";
 import {
   loadSessionView,
   requireSessionMutation,
@@ -99,6 +100,13 @@ export async function POST(request: NextRequest, context: SessionRouteContext) {
         );
     }
     response = requireSessionMutation(response);
+    if (response.ok === true && response.alreadyFinished !== true) {
+      try {
+        await refreshEstimationProfiles(authenticated.client);
+      } catch {
+        // A failed recalculation must not roll back a committed focus outcome.
+      }
+    }
     return apiSuccess(
       {
         alreadyFinished: response.alreadyFinished === true,

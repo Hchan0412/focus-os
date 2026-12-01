@@ -8,6 +8,11 @@ import type {
   InboxStatus,
   TaskCommitment,
 } from "@/contracts/domain";
+import type {
+  InboxAiUpdate,
+  InboxAttentionStatus,
+  InboxItemType,
+} from "@/contracts/inbox-followup";
 import { formatDraftDate } from "@/domain/tasks/text-parser";
 
 export type InboxItemView = {
@@ -16,7 +21,15 @@ export type InboxItemView = {
   kind: InboxKind;
   status: InboxStatus;
   parsedDraft: ParsedInboxDraft | null;
+  itemType: InboxItemType;
+  attentionStatus: InboxAttentionStatus | null;
+  question: string | null;
+  latestResponse: string | null;
+  aiUpdate: InboxAiUpdate | null;
+  followupContext: Record<string, unknown> | null;
+  resolvedAt: string | null;
   linkedTaskId: string | null;
+  linkedTaskTitle?: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -42,6 +55,13 @@ type ConfirmationResult = {
 type ParsedResult = {
   item: InboxItemView;
   draft: ParsedInboxDraft;
+};
+
+type FollowUpResult = {
+  inboxItem: InboxItemView;
+  task: { id: string; title: string };
+  update: { id: string };
+  nextQuestion: string | null;
 };
 
 type InboxDraftForm = {
@@ -116,6 +136,113 @@ function draftForm(
   };
 }
 
+function FollowUpCard({
+  item,
+  response,
+  busy,
+  onResponse,
+  onSubmit,
+}: {
+  item: InboxItemView;
+  response: string;
+  busy: boolean;
+  onResponse: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const isOpen = item.attentionStatus === "open";
+  return (
+    <article
+      className={`followup-card ${isOpen ? "open" : "applied"}`}
+      aria-labelledby={`followup-${item.id}`}
+    >
+      <div className="followup-heading">
+        <div>
+          <p className="eyebrow">
+            {item.itemType === "tradeoff_follow_up"
+              ? "取捨方案跟進"
+              : "AI 補充提問"}
+          </p>
+          <h3 id={`followup-${item.id}`}>
+            {item.linkedTaskTitle ?? "待更新任務"}
+          </h3>
+        </div>
+        <span className="followup-state">
+          {isOpen ? "待回答" : "已套用更新"}
+        </span>
+      </div>
+      <p className="followup-question">{item.question}</p>
+      {item.latestResponse ? (
+        <div className="followup-answer">
+          <strong>你的回覆</strong>
+          <p>{item.latestResponse}</p>
+        </div>
+      ) : null}
+      {item.aiUpdate ? (
+        <div className="followup-ai-result">
+          <strong>
+            {item.aiUpdate.source === "ai" ? "AI 已解讀" : "本地規則已解讀"}
+          </strong>
+          <p>{item.aiUpdate.summary}</p>
+          {item.aiUpdate.changes.length > 0 ? (
+            <ul>
+              {item.aiUpdate.changes.map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      {isOpen ? (
+        <form className="followup-form" onSubmit={onSubmit}>
+          <label>
+            <span>回答或更新進展</span>
+            <textarea
+              value={response}
+              onChange={(event) => onResponse(event.target.value)}
+              placeholder="例如：已經跟客戶溝通，對方同意推遲 2 天交；還需要約 3 小時完成。"
+              maxLength={10_000}
+              rows={4}
+              disabled={busy}
+              required
+            />
+          </label>
+          <div className="actions">
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={busy || !response.trim()}
+            >
+              {busy ? "AI 更新中…" : "交給 AI 更新任務"}
+            </button>
+            {item.linkedTaskId ? (
+              <a
+                className="secondary-button"
+                href={`/tasks?taskId=${encodeURIComponent(item.linkedTaskId)}`}
+              >
+                查看目前任務
+              </a>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <div className="followup-applied-actions">
+          <p>
+            任務已按這次回覆更新；如資料仍不完整，下一條追問會繼續留在這裡。
+          </p>
+          {item.linkedTaskId ? (
+            <a
+              className="primary-link"
+              href={`/tasks?taskId=${encodeURIComponent(item.linkedTaskId)}`}
+            >
+              查看已更新任務
+            </a>
+          ) : null}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export function InboxWorkspace({
   initialItems,
   initialLoadError,
@@ -126,6 +253,11 @@ export function InboxWorkspace({
   const [kindDrafts, setKindDrafts] = useState<Record<string, InboxKind>>({});
   const [parsingId, setParsingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [responseDrafts, setResponseDrafts] = useState<Record<string, string>>(
+    {},
+  );
+  const [showHandled, setShowHandled] = useState(false);
   const [taskDrafts, setTaskDrafts] = useState<Record<string, InboxDraftForm>>(
     {},
   );
@@ -136,13 +268,27 @@ export function InboxWorkspace({
     initialLoadError ? { type: "error", message: initialLoadError } : null,
   );
 
-  const pendingCount = items.filter(
-    (item) => item.status !== "confirmed" && item.status !== "archived",
-  ).length;
+  const followUpItems = items.filter((item) => item.itemType !== "capture");
+  const openFollowUps = followUpItems.filter(
+    (item) => item.attentionStatus === "open",
+  );
+  const captureItems = items.filter((item) => item.itemType === "capture");
+  const visibleFollowUps = followUpItems.filter(
+    (item) => showHandled || item.attentionStatus === "open",
+  );
+  const pendingCount = openFollowUps.length;
 
   function replaceItem(updated: InboxItemView) {
     setItems((current) =>
-      current.map((item) => (item.id === updated.id ? updated : item)),
+      current.map((item) =>
+        item.id === updated.id
+          ? {
+              ...item,
+              ...updated,
+              linkedTaskTitle: updated.linkedTaskTitle ?? item.linkedTaskTitle,
+            }
+          : item,
+      ),
     );
   }
 
@@ -301,11 +447,71 @@ export function InboxWorkspace({
     }
   }
 
+  async function answerFollowUp(
+    event: FormEvent<HTMLFormElement>,
+    item: InboxItemView,
+  ) {
+    event.preventDefault();
+    if (updatingId) return;
+    const response = (responseDrafts[item.id] ?? "").trim();
+    if (!response) {
+      setFeedback({ type: "error", message: "請先輸入回覆或最新進展。" });
+      return;
+    }
+    setUpdatingId(item.id);
+    setFeedback(null);
+    try {
+      const saved = await apiRequest<FollowUpResult>(
+        `/api/v1/inbox/${item.id}/follow-up`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedVersion: item.version,
+            response,
+          }),
+        },
+      );
+      replaceItem({
+        ...saved.inboxItem,
+        linkedTaskTitle: saved.task.title,
+      });
+      setResponseDrafts((current) => ({ ...current, [item.id]: "" }));
+      setFeedback({
+        type: "success",
+        message:
+          saved.nextQuestion == null
+            ? `已根據回覆更新「${saved.task.title}」。`
+            : `已套用目前可確認的更新，仍有下一條追問待回答。`,
+      });
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "未能更新任務，回覆仍保留在輸入框。",
+      });
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   return (
     <div className="inbox-workspace">
       <div className="inbox-summary" aria-live="polite">
         <p className="inbox-count">
-          <strong>{pendingCount}</strong> 項待整理
+          <strong>{pendingCount}</strong> 項待跟進 ·{" "}
+          {
+            captureItems.filter(
+              (item) =>
+                item.status !== "confirmed" && item.status !== "archived",
+            ).length
+          }{" "}
+          項原文待整理
         </p>
         {feedback && (
           <p
@@ -317,19 +523,62 @@ export function InboxWorkspace({
         )}
       </div>
 
+      <section className="followup-section" aria-labelledby="followup-heading">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">回答後直接更新任務</p>
+            <h2 id="followup-heading">待處理跟進</h2>
+          </div>
+          {followUpItems.some((item) => item.attentionStatus !== "open") ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setShowHandled((current) => !current)}
+            >
+              {showHandled ? "隱藏已處理" : "顯示已處理"}
+            </button>
+          ) : (
+            <p className="section-note">AI 只會套用有根據的任務欄位。</p>
+          )}
+        </div>
+        {visibleFollowUps.length === 0 ? (
+          <p className="empty-state">
+            目前沒有待回答的追問。新的取捨方案或缺少資料的快速紀錄會出現在這裡。
+          </p>
+        ) : (
+          <div className="followup-list">
+            {visibleFollowUps.map((item) => (
+              <FollowUpCard
+                key={item.id}
+                item={item}
+                response={responseDrafts[item.id] ?? ""}
+                busy={updatingId === item.id}
+                onResponse={(value) =>
+                  setResponseDrafts((current) => ({
+                    ...current,
+                    [item.id]: value,
+                  }))
+                }
+                onSubmit={(event) => void answerFollowUp(event, item)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
       <section aria-labelledby="recent-inbox-heading">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">最近記錄</p>
-            <h2 id="recent-inbox-heading">收件匣</h2>
+            <p className="eyebrow">原始快速記錄</p>
+            <h2 id="recent-inbox-heading">整理成任務</h2>
           </div>
-          <p className="section-note">重開頁面仍會顯示已保存的原文。</p>
+          <p className="section-note">保留原文，可分類或建立任務。</p>
         </div>
-        {items.length === 0 ? (
+        {captureItems.length === 0 ? (
           <p className="empty-state">還沒有記錄。先輸入一句最不想忘記的事。</p>
         ) : (
           <ol className="inbox-list">
-            {items.map((item) => {
+            {captureItems.map((item) => {
               const isConfirmed =
                 item.status === "confirmed" || item.status === "archived";
               const isBusy = activeItemId === item.id;

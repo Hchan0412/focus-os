@@ -22,6 +22,11 @@ type CreatedTask = {
   title: string;
 };
 
+type FollowUpItem = {
+  id: string;
+  question: string | null;
+};
+
 type ApiResponse<T> = {
   data?: T;
   error?: {
@@ -50,6 +55,7 @@ export function QuickCapture() {
   const [creating, setCreating] = useState(false);
   const [parsed, setParsed] = useState<ParsedResult | null>(null);
   const [createdTask, setCreatedTask] = useState<CreatedTask | null>(null);
+  const [createdFollowUps, setCreatedFollowUps] = useState<FollowUpItem[]>([]);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -63,6 +69,7 @@ export function QuickCapture() {
     setSaving(true);
     setParsed(null);
     setCreatedTask(null);
+    setCreatedFollowUps([]);
     setFeedback(null);
     try {
       const item = await request<CapturedItem>("/api/v1/inbox", {
@@ -130,6 +137,8 @@ export function QuickCapture() {
       const saved = await request<{
         inboxItem: CapturedItem;
         task: CreatedTask;
+        followUpItems?: FollowUpItem[];
+        followUpWarning?: string | null;
       }>(`/api/v1/inbox/${parsed.item.id}/confirm`, {
         method: "POST",
         headers: {
@@ -150,9 +159,14 @@ export function QuickCapture() {
       });
       setParsed(null);
       setCreatedTask(saved.task);
+      setCreatedFollowUps(saved.followUpItems ?? []);
       setFeedback({
         type: "success",
-        message: `已建立「${saved.task.title}」，不需要再填寫任務表。`,
+        message: saved.followUpWarning
+          ? saved.followUpWarning
+          : saved.followUpItems && saved.followUpItems.length > 0
+            ? `已建立「${saved.task.title}」，另有 ${saved.followUpItems.length} 條 AI 追問在收件匣。`
+            : `已建立「${saved.task.title}」，不需要再填寫任務表。`,
       });
     } catch (error) {
       setFeedback({
@@ -276,6 +290,11 @@ export function QuickCapture() {
           <Link href={`/tasks?taskId=${encodeURIComponent(createdTask.id)}`}>
             查看任務
           </Link>
+          {createdFollowUps.length > 0 ? (
+            <Link className="secondary-button" href="/inbox">
+              回答 {createdFollowUps.length} 條 AI 追問
+            </Link>
+          ) : null}
         </div>
       )}
     </section>

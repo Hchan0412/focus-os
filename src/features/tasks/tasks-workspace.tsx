@@ -681,6 +681,13 @@ export function TasksWorkspace({
                           })
                         }
                       />
+                      <small className="task-field-note">
+                        系統估時
+                        {selectedTask.adjustedEstimateMin == null
+                          ? "：未設定"
+                          : `：${selectedTask.adjustedEstimateMin} 分鐘`}
+                        。同類可靠完成樣本達 5 筆後，新任務會使用校準倍率。
+                      </small>
                     </label>
                     <label>
                       <span>剩餘工時（分鐘）</span>

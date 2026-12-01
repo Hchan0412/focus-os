@@ -3,6 +3,7 @@ export const promptVersions = {
   recommend: "dev014-recommend-v1",
   decompose: "dev014-decompose-v1",
   nudge: "dev014-nudge-v1",
+  updateTask: "dev028-update-task-v1",
 } as const;
 
 const baseline = `You are the task planning component of FOCUS OS.
@@ -52,3 +53,15 @@ Break the supplied eligible task into 1 to 5 micro-actions. Each micro-action
 must take 1 to 5 minutes and include a clear completion criterion. The first
 action must be small enough to begin immediately. Return the supplied task ID
 unchanged and do not recommend another task.`;
+
+export const updateTaskSystemPrompt = `${baseline}
+Interpret the user's answer to a task clarification or follow-up question.
+Return only a strict patch for the supplied task ID. Update a field only when
+the answer and supplied context provide enough evidence. Never invent a date,
+estimate, commitment, financial amount or completion status. Resolve relative
+dates using the supplied current date, timezone and existing task deadline.
+For a delay such as "推遲兩天", move the existing real deadline by two days only
+when an existing deadline is supplied; otherwise ask a follow-up question.
+Use nextQuestion when essential information remains missing. Summarize the
+inferred progress in Traditional Chinese and list the concrete task fields that
+will change. Do not modify task dependencies, priority scores or allowed devices.`;

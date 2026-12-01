@@ -14,6 +14,7 @@ import { apiError, apiSuccess } from "@/lib/api/response";
 import { apiUser } from "@/server/auth/api";
 import { callMutation, databaseProblem } from "@/server/repositories/mutations";
 import { taskDto, toDatabasePayload } from "@/server/repositories/rows";
+import { estimateForNewTask } from "@/server/services/estimation";
 
 export async function GET(request: NextRequest) {
   return handleApi(async (currentRequestId) => {
@@ -82,10 +83,17 @@ export async function POST(request: NextRequest) {
     const key = parseInput(mutationId, idempotencyKeyHeader(request));
     const databasePayload = toDatabasePayload(input);
     if (input.adjustedEstimateMin === undefined) {
-      databasePayload.adjusted_estimate_min =
-        input.originalEstimateMin == null
-          ? null
-          : Math.ceil(input.originalEstimateMin * 1.5);
+      const profile = await authenticated.client
+        .from("profiles")
+        .select("estimation_factor")
+        .single();
+      if (profile.error) throw databaseProblem(profile.error);
+      const estimate = await estimateForNewTask(authenticated.client, {
+        originalEstimateMin: input.originalEstimateMin,
+        category: input.category,
+        fallbackFactor: Number(profile.data.estimation_factor),
+      });
+      databasePayload.adjusted_estimate_min = estimate?.minutes ?? null;
     }
     const hash = mutationHash("POST /api/v1/tasks", databasePayload);
     const created = await callMutation(

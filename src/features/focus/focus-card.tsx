@@ -9,6 +9,23 @@ import { FocusNudge } from "./focus-nudge";
 import { FocusSessionPanel } from "./focus-session-panel";
 import { QuickCapture } from "./quick-capture";
 
+function calendarRecommendationNotice(
+  calendar: AssessmentEnvelope["calendar"] | undefined,
+) {
+  if (!calendar || calendar.state === "disabled") return null;
+  if (calendar.state === "reauthorization_required")
+    return "Google 授權已失效，目前使用手動容量；需要重新連接才能納入日曆。";
+  if (calendar.state === "incomplete")
+    return "部分 Google 日曆同步失敗；容量可能仍被高估，已避免把失敗來源當成空閒。";
+  if (calendar.state === "stale")
+    return "Google 日曆資料已過期；目前推薦以手動容量及最近成功資料計算。";
+  if (calendar.state === "syncing")
+    return "Google Calendar 正在同步；本次推薦先使用最近成功資料。";
+  if (calendar.state === "ready")
+    return "已納入所選 Google 日曆的忙碌時段；空白日曆不代表全日可工作。";
+  return null;
+}
+
 export function FocusCard({
   assessment,
   activeSession,
@@ -71,6 +88,11 @@ export function FocusCard({
                     </dd>
                   </div>
                 </dl>
+                {calendarRecommendationNotice(assessment.calendar) ? (
+                  <p className="calendar-recommendation-status">
+                    {calendarRecommendationNotice(assessment.calendar)}
+                  </p>
+                ) : null}
               </>
             )}
           <FocusSessionPanel
@@ -107,6 +129,7 @@ export function FocusCard({
     );
 
   const { result } = assessment;
+  const calendarNotice = calendarRecommendationNotice(assessment.calendar);
 
   return (
     <section className="focus-result" aria-live="polite">
@@ -132,6 +155,9 @@ export function FocusCard({
                 <dd>{result.recommendation.suggestedMinutes} 分鐘</dd>
               </div>
             </dl>
+            {calendarNotice ? (
+              <p className="calendar-recommendation-status">{calendarNotice}</p>
+            ) : null}
             <FocusSessionPanel
               decisionId={result.decisionId}
               expectedSnapshot={result.snapshotHash}
@@ -155,6 +181,9 @@ export function FocusCard({
             <p className="eyebrow">目前狀態</p>
             <h2 id="focus-card-title">現在不需要勉強開始</h2>
             <p className="lead">{result.reason}</p>
+            {calendarNotice ? (
+              <p className="calendar-recommendation-status">{calendarNotice}</p>
+            ) : null}
           </>
         )}
 

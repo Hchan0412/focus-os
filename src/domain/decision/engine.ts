@@ -28,6 +28,7 @@ function todayCapacity(snapshot: DecisionSnapshot): CapacitySummary {
       availableMinutes: null,
       source: capacity?.source ?? "none",
       confidence: capacity?.confidence ?? "unknown",
+      calendarState: capacity?.calendarState,
       assumption:
         "容量未知；這不代表 0 分鐘，也不代表日曆空白就是 24 小時可工作。",
     };
@@ -37,17 +38,27 @@ function todayCapacity(snapshot: DecisionSnapshot): CapacitySummary {
       availableMinutes: 0,
       source: capacity.source,
       confidence: capacity.confidence,
+      calendarState: capacity.calendarState,
       assumption: "使用者明確表示今天沒有可工作容量。",
     };
+  const calendarCaveat =
+    capacity.calendarState === "incomplete"
+      ? " 部分日曆同步失敗，容量可能仍被高估。"
+      : capacity.calendarState === "stale"
+        ? " 日曆資料已過期，容量為估計值。"
+        : capacity.calendarState === "reauthorization_required"
+          ? " Google 授權已失效，已改用手動容量。"
+          : "";
   return {
     state: "known",
     availableMinutes: capacity.effectiveMinutes,
     source: capacity.source,
     confidence: capacity.confidence,
+    calendarState: capacity.calendarState,
     assumption:
       capacity.confidence === "confirmed"
-        ? "依使用者確認的手動容量計算。"
-        : "容量為估計值，完成時間仍可能改變。",
+        ? `依使用者確認的容量與已知忙碌時段計算。${calendarCaveat}`
+        : `容量為估計值，完成時間仍可能改變。${calendarCaveat}`,
   };
 }
 

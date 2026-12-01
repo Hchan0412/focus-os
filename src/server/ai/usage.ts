@@ -9,6 +9,7 @@ const reservedTokens = {
   recommend: 650,
   decompose: 650,
   nudge: 300,
+  updateTask: 900,
 } as const;
 
 export type AiOperation = keyof typeof reservedTokens;

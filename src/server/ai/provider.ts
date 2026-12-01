@@ -4,6 +4,7 @@ import type {
   AiNudgeOutput,
   AiParseOutput,
   AiRecommendationOutput,
+  AiTaskUpdateOutput,
   AiUsage,
 } from "@/contracts/ai";
 import {
@@ -11,6 +12,7 @@ import {
   aiNudgeOutput,
   aiParseOutput,
   aiRecommendationOutput,
+  aiTaskUpdateOutput,
 } from "@/contracts/ai";
 import type { Device } from "@/contracts/domain";
 import type { RiskLevel as DecisionRiskLevel } from "@/domain/decision/types";
@@ -20,6 +22,7 @@ import {
   parseTaskSystemPrompt,
   promptVersions,
   recommendSystemPrompt,
+  updateTaskSystemPrompt,
 } from "./prompts";
 import type { AiRuntime } from "./runtime";
 
@@ -103,6 +106,26 @@ export type NudgeInput = {
   variationSeed: string;
 };
 
+export type TaskUpdateInput = {
+  taskId: string;
+  task: {
+    title: string;
+    description: string | null;
+    category: string | null;
+    deadlineKind: "none" | "hard" | "soft";
+    deadlineLocalDate: string | null;
+    targetDate: string | null;
+    originalEstimateMin: number | null;
+    remainingMin: number | null;
+  };
+  itemType: "tradeoff_follow_up" | "clarification";
+  question: string;
+  response: string;
+  now: string;
+  localDate: string;
+  timezone: string;
+};
+
 export interface AIProvider {
   parseTask(input: ParseTaskInput): Promise<AiCallResult<AiParseOutput>>;
   recommend(
@@ -112,6 +135,7 @@ export interface AIProvider {
     input: DecomposeInput,
   ): Promise<AiCallResult<AiDecompositionOutput>>;
   nudge(input: NudgeInput): Promise<AiCallResult<AiNudgeOutput>>;
+  updateTask(input: TaskUpdateInput): Promise<AiCallResult<AiTaskUpdateOutput>>;
 }
 
 type FetchLike = typeof fetch;
@@ -322,6 +346,40 @@ export class DeepSeekProvider implements AIProvider {
       },
       aiNudgeOutput,
       260,
+    );
+  }
+
+  updateTask(input: TaskUpdateInput) {
+    return this.completeJson(
+      "updateTask",
+      promptVersions.updateTask,
+      updateTaskSystemPrompt,
+      {
+        ...input,
+        constraints: {
+          mustUseSuppliedTaskId: true,
+          patchOnlySuppliedFields: true,
+          preserveUnmentionedFields: true,
+        },
+        outputSchema: {
+          taskId: "the supplied taskId",
+          summary: "string",
+          patch: {
+            title: "optional string",
+            description: "optional string|null",
+            category: "optional string|null",
+            deadlineKind: "optional none|hard|soft",
+            deadlineLocalDate: "optional YYYY-MM-DD|null",
+            targetDate: "optional YYYY-MM-DD|null",
+            originalEstimateMin: "optional integer|null",
+            remainingMin: "optional integer|null",
+          },
+          changes: ["string"],
+          nextQuestion: "string|null",
+        },
+      },
+      aiTaskUpdateOutput,
+      900,
     );
   }
 

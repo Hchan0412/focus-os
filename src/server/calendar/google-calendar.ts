@@ -298,7 +298,7 @@ export async function refreshGoogleAccessToken(
     body,
   });
   const token = await readTokenResponse(response);
-  return { ...token, refreshToken };
+  return { ...token, refreshToken: token.refreshToken ?? refreshToken };
 }
 
 export async function revokeGoogleToken(

@@ -166,6 +166,66 @@ pnpm test:sessions
 
 桌面及手機測試畫面保存在 [`docs/acceptance/dev-015-017/`](docs/acceptance/dev-015-017/)。Safari、真機鎖屏及 Realtime 仍為 `NOT RUN`。
 
+## DEV-018–020 Google Calendar、風險取捨與估時校準
+
+正式 Google Calendar 整合沿用 DEV-004 已驗證的 FreeBusy 路徑，只要求 `calendar.freebusy` 與 `calendar.calendarlist.readonly`。設定頁可連接 Google、重新讀取日曆清單、選擇最多 50 個來源、手動同步及撤銷連接。Refresh token 只在資料庫保存 AES-256-GCM 密文；Google 輪替 refresh token 時會重新加密保存最新值；access token 只存在伺服器程序記憶體。任何頁面或 API 都不回傳明文 token、authorization code、PKCE verifier 或 client secret。
+
+同步會在每日首次開啟、設定頁手動操作或推薦請求指定時觸發。同一程序及資料庫層均有單飛保護；超過 50 個來源會分批 FreeBusy。部分來源失敗時，成功來源更新忙碌區段，失敗來源保留最近成功資料並標記 stale，不會被當成空閒。`invalid_grant`、限流、超時及網絡錯誤只影響日曆狀態，手動容量與核心推薦仍可使用。
+
+`/overview` 以既有 deadline simulation 顯示承諾剩餘工時、短缺、資料不確定性及三個可行取捨：縮減範圍、增加真實容量或協商期限。選擇方案只建立 `pending_confirmation` 行動；期限、承諾、任務狀態及容量不會被自動修改。已選方案會在重新整理後保留，顯示具體下一步及後果；確認方案後可轉入待處理收件箱，或直接取消。
+
+同類工作累積至少 5 筆可靠完成樣本後，`estimation_profiles` 使用最近最多 20 筆 `actual / original` 的中位數，倍率限制於 1.0–3.0。取消、範圍變更、無效估算、少於 1 秒或無有效計時的樣本會排除。校準只影響新任務的 `adjusted_estimate_min`，不覆寫已確認的 `remaining_min`。
+
+正式日曆同步的伺服器設定：
+
+```dotenv
+GOOGLE_CALENDAR_SYNC_ENABLED=true
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:3000/api/v1/calendar/google/callback
+GOOGLE_TOKEN_ENCRYPTION_KEY=
+```
+
+`GOOGLE_TOKEN_ENCRYPTION_KEY` 必須是 32-byte 金鑰的 Base64。Google Cloud Console 的 Authorized redirect URI 必須與 `GOOGLE_OAUTH_REDIRECT_URI` 完全一致；正式整合使用 `/api/v1/calendar/google/callback`，不是 DEV-004 PoC 的 `/api/dev/google-calendar/callback`。
+
+新增 API：
+
+| Method + Path | 行為 |
+| --- | --- |
+| `POST /api/v1/calendar/google/connect` | 建立短效、單次、伺服器綁定的 Google OAuth state |
+| `POST /api/v1/calendar/google/callback` | Google `form_post` callback；不以 Google 登入 FOCUS OS |
+| `GET/PUT /api/v1/calendar/google/sources` | 讀取或版本化更新已選日曆 |
+| `POST /api/v1/calendar/google/sync` | 手動或按需分批 FreeBusy 同步 |
+| `GET /api/v1/calendar/status` | 同步狀態、最近成功、coverage 及來源錯誤 |
+| `DELETE /api/v1/calendar/google/connection` | 撤銷 Google token 並清除忙碌區段 |
+| `GET /api/v1/overview` | 承諾短缺、取捨方案、不確定性及估時檔案 |
+| `POST /api/v1/tradeoffs/:id/select` | 建立待確認取捨行動，不修改任務承諾 |
+| `POST /api/v1/tradeoffs/:id/resolve` | 將待確認方案轉入收件箱，或取消方案 |
+
+本機 Supabase 套用 migration 後可執行：
+
+```sh
+pnpm test:calendar-risk-estimation
+```
+
+桌面及手機畫面保存在 [`docs/acceptance/dev-018-020/`](docs/acceptance/dev-018-020/)。真實 Google OAuth、Refresh token 更新與 Google 端撤銷需先補上上述環境設定；未完成前介面會顯示「設定未完成」，核心推薦仍使用手動容量。
+
+## 待處理收件箱與 AI 任務更新
+
+取捨方案確認後會建立 `tradeoff_follow_up` 待處理項目並轉到 `/inbox`。快速紀錄建立任務後，系統會檢查缺少的估時、期限、類別及完成定義，建立最多 3 條 `clarification` 提問；同一個任務及問題不會重複建立。
+
+使用者可在待處理收件箱回答自由文字或回報方案進展，例如「已經跟客戶溝通，同意推遲 2 天交，還需要 3 小時完成」。回覆經 Zod 及任務規則驗證後，AI 會更新有明確證據的任務標題、說明、類別、期限、估時或剩餘工時。AI 關閉、限流或格式錯誤時，本地規則仍會處理常見的估時、延期、類別及進度文字。
+
+每次回答、AI 解讀、實際欄位 patch、更新前後任務版本都會保存於 `inbox_followup_updates`，並同步加入任務進度記錄。未能確認的資料會轉成下一條追問，不會猜測或虛構期限。已處理項目可由收件箱的「顯示已處理」重新核對。
+
+新增 API：
+
+| Method + Path | 行為 |
+| --- | --- |
+| `POST /api/v1/inbox/:id/follow-up` | 解讀回答、驗證 patch、交易式更新任務及跟進狀態 |
+
+桌面及手機證據保存在 [`docs/acceptance/dev-028/`](docs/acceptance/dev-028/)。
+
 ## DEV-004 Google Calendar PoC
 
 PoC 頁面位於 `/dev/google-calendar-poc`，由 `GOOGLE_CALENDAR_POC_ENABLED=true` 啟用。它只要求 Google Calendar 的 FreeBusy 與 CalendarList read-only scopes。本機 token 保留於單一伺服器程序記憶體；Vercel Preview 因 serverless 執行特性，使用 AES-256-GCM 加密的 HttpOnly Cookie 保存 refresh token。兩者都不會把明文 token 寫入資料庫或瀏覽器可讀儲存。

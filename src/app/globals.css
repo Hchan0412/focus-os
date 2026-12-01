@@ -1880,3 +1880,458 @@ form .capacity-clear {
     transition: none;
   }
 }
+
+.google-calendar-settings {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--bg) 32%, var(--surface));
+}
+.google-calendar-settings h2,
+.overview-workspace h2 {
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+}
+.google-calendar-settings .section-heading {
+  margin: 0;
+}
+.calendar-state {
+  flex: none;
+  align-self: start;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+.calendar-state-ready {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.calendar-state-incomplete,
+.calendar-state-stale,
+.calendar-state-error,
+.calendar-state-reauthorization_required {
+  border-color: light-dark(#a33b32, #ffaaa2);
+  color: light-dark(#8e2d26, #ffc1bc);
+}
+.calendar-setup-note {
+  display: grid;
+  gap: 0.25rem;
+  border-left: 4px solid light-dark(#b87512, #f1c56d);
+  padding: 0.75rem 0.9rem;
+  background: color-mix(in srgb, light-dark(#fff4d6, #3b321d) 75%, transparent);
+}
+.calendar-setup-note span {
+  overflow-wrap: anywhere;
+}
+.calendar-sync-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.65rem;
+  background: var(--edge);
+}
+.calendar-sync-summary > div {
+  min-width: 0;
+  padding: 0.8rem;
+  background: var(--surface);
+}
+.calendar-sync-summary dt {
+  margin: 0;
+}
+.calendar-sync-summary dd {
+  margin-top: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.calendar-warning,
+.settings-message.error {
+  color: light-dark(#8e2d26, #ffc1bc);
+}
+.task-field-note {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  opacity: 0.75;
+}
+.calendar-recommendation-status {
+  margin: 0.75rem 0 1rem;
+  border-left: 3px solid var(--accent);
+  padding: 0.55rem 0.75rem;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font-size: 0.86rem;
+}
+.followup-section {
+  margin-bottom: 2.5rem;
+}
+.followup-list {
+  display: grid;
+  gap: 1rem;
+}
+.followup-card {
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.8rem;
+  padding: clamp(1rem, 3vw, 1.4rem);
+  background: var(--surface);
+}
+.followup-card.applied {
+  border-top-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+.followup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.followup-heading h3 {
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+}
+.followup-state {
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+.followup-question {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.followup-answer,
+.followup-ai-result {
+  border-left: 3px solid var(--edge);
+  padding: 0.65rem 0.85rem;
+  background: color-mix(in srgb, var(--bg) 40%, var(--surface));
+}
+.followup-ai-result {
+  border-left-color: var(--accent);
+}
+.followup-answer.followup-answer p,
+.followup-ai-result.followup-ai-result p {
+  margin: 0.25rem 0 0;
+}
+.followup-ai-result ul {
+  margin: 0.45rem 0 0;
+  padding-left: 1.25rem;
+}
+.followup-form {
+  max-width: none;
+  margin: 0;
+}
+.followup-form textarea {
+  min-height: 7rem;
+}
+.followup-form .actions {
+  margin-top: 0;
+}
+.followup-form .secondary-button {
+  align-self: center;
+}
+.followup-applied-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+.followup-applied-actions.followup-applied-actions p {
+  margin: 0;
+}
+.settings-message {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.danger-button {
+  min-height: 44px;
+  border: 1px solid light-dark(#a33b32, #ffaaa2);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  background: transparent;
+  color: light-dark(#8e2d26, #ffc1bc);
+  font: inherit;
+  cursor: pointer;
+}
+.overview-workspace {
+  display: grid;
+  gap: 2.5rem;
+}
+.overview-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(14rem, 0.6fr);
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: var(--edge);
+}
+.overview-summary > div,
+.overview-summary > dl {
+  margin: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: var(--surface);
+}
+.overview-summary > dl {
+  display: grid;
+  gap: 1rem;
+  border: 0;
+}
+.overview-summary dt {
+  margin: 0;
+}
+.overview-summary h2 {
+  margin: 0.25rem 0 0.6rem;
+}
+.overview-uncertainty {
+  border-left: 4px solid light-dark(#b87512, #f1c56d);
+  padding: 0.9rem 1rem;
+  background: color-mix(in srgb, light-dark(#fff4d6, #3b321d) 70%, transparent);
+}
+.overview-uncertainty h2 {
+  font-size: 1.2rem;
+  margin: 0 0 0.4rem;
+}
+.overview-uncertainty ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.overview-empty {
+  border: 1px dashed var(--edge);
+  border-radius: 0.65rem;
+  padding: 1rem;
+}
+.commitment-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.commitment-card {
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+.commitment-card.risk-high,
+.commitment-card.risk-overdue {
+  border-top-color: light-dark(#a33b32, #ffaaa2);
+}
+.commitment-card.risk-unknown,
+.commitment-card.risk-medium {
+  border-top-color: light-dark(#b87512, #f1c56d);
+}
+.commitment-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+.commitment-card h3 {
+  margin: 0.55rem 0;
+  font-size: 1.2rem;
+}
+.commitment-card.commitment-card > p {
+  min-height: 3em;
+}
+.commitment-card dl,
+.tradeoff-option dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 1rem 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.55rem;
+  background: var(--edge);
+}
+.commitment-card dl > div,
+.tradeoff-option dl > div {
+  padding: 0.65rem;
+  background: var(--surface);
+}
+.commitment-card dt,
+.tradeoff-option dt {
+  margin: 0;
+  font-size: 0.76rem;
+}
+.tradeoff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.tradeoff-option {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+.tradeoff-option.selected {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.tradeoff-option h3 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.25rem;
+}
+.tradeoff-option details {
+  margin: 0.5rem 0 1rem;
+}
+.tradeoff-option details ul {
+  padding-left: 1.2rem;
+}
+.tradeoff-option > .primary-button {
+  margin-top: auto;
+}
+.pending-tradeoff {
+  display: grid;
+  gap: 0.8rem;
+  margin: 0 0 1.25rem;
+  border-left: 4px solid var(--accent);
+  padding: clamp(1rem, 3vw, 1.4rem);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.pending-tradeoff-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pending-tradeoff-heading h3 {
+  margin: 0.2rem 0 0;
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+}
+.pending-badge {
+  flex: none;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+.pending-tradeoff.pending-tradeoff p {
+  margin: 0;
+}
+.pending-consequence {
+  border-left: 3px solid light-dark(#b87512, #f1c56d);
+  padding-left: 0.8rem;
+  opacity: 0.9;
+}
+.pending-warning {
+  color: light-dark(#8e2d26, #ffc1bc);
+  font-weight: 700;
+}
+.pending-next-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.65rem;
+  padding: 0.85rem;
+  background: var(--surface);
+}
+.pending-next-step .primary-link {
+  white-space: nowrap;
+}
+.pending-actions {
+  margin-top: 0;
+}
+.calibration-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.8fr);
+  gap: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+.calibration-panel h2 {
+  margin: 0.25rem 0;
+}
+.calibration-panel.calibration-panel ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.calibration-panel.calibration-panel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--edge);
+  padding: 0.6rem 0;
+}
+
+@media (max-width: 900px) {
+  .tradeoff-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .calendar-sync-summary,
+  .overview-summary,
+  .commitment-list,
+  .calibration-panel {
+    grid-template-columns: 1fr;
+  }
+  .google-calendar-settings .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .google-calendar-settings .actions button {
+    width: 100%;
+  }
+  .pending-tradeoff-heading,
+  .pending-next-step {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+  .pending-tradeoff-heading {
+    flex-direction: column;
+  }
+  .pending-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .pending-actions.pending-actions button,
+  .pending-next-step.pending-next-step .primary-link {
+    width: 100%;
+  }
+  .followup-heading,
+  .followup-applied-actions {
+    align-items: stretch;
+    flex-direction: column;
+    grid-template-columns: 1fr;
+  }
+  .followup-form .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .followup-form .actions button,
+  .followup-form .secondary-button,
+  .followup-applied-actions.followup-applied-actions .primary-link {
+    width: 100%;
+  }
+  .commitment-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+}

@@ -163,6 +163,7 @@ function fakeProvider(overrides: Partial<AIProvider> = {}): AIProvider {
     nudge: vi.fn(async () =>
       aiResult({ nudge: "喂，再拖就等件事自己完成啦！" }),
     ),
+    updateTask: vi.fn(),
     ...overrides,
   };
 }
@@ -302,6 +303,65 @@ describe("DEV-012 AI provider reliability", () => {
     });
     expect(result.usage.totalTokens).toBe(25);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("validates a task update from an inbox answer", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            model: "deepseek-flash",
+            usage: {
+              prompt_tokens: 50,
+              completion_tokens: 20,
+              total_tokens: 70,
+            },
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    taskId: eligibleTaskId,
+                    summary: "客戶同意延期兩天，並補充三小時估時。",
+                    patch: {
+                      deadlineKind: "hard",
+                      deadlineLocalDate: "2026-12-12",
+                      originalEstimateMin: 180,
+                    },
+                    changes: ["真實期限延後 2 天", "估時更新為 180 分鐘"],
+                    nextQuestion: null,
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const provider = new DeepSeekProvider(runtime, fetchImpl);
+    const result = await provider.updateTask({
+      taskId: eligibleTaskId,
+      task: {
+        title: "客戶報告",
+        description: null,
+        category: "工作",
+        deadlineKind: "hard",
+        deadlineLocalDate: "2026-12-10",
+        targetDate: null,
+        originalEstimateMin: 120,
+        remainingMin: 120,
+      },
+      itemType: "tradeoff_follow_up",
+      question: "請更新協商進度",
+      response: "客戶同意推遲兩天，總共需要三小時。",
+      now: now.toISOString(),
+      localDate,
+      timezone: "Asia/Hong_Kong",
+    });
+    expect(result.data.patch).toMatchObject({
+      deadlineLocalDate: "2026-12-12",
+      originalEstimateMin: 180,
+    });
   });
 
   it("rejects illegal JSON and times out without leaking response text", async () => {

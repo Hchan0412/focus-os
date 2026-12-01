@@ -8,31 +8,42 @@ import { inboxDto } from "@/server/repositories/rows";
 
 export default async function Inbox() {
   const { client, timezone } = await requireOwner();
-  const { data, error } = await client
-    .from("inbox_items")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const [inboxResult, taskResult] = await Promise.all([
+    client
+      .from("inbox_items")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50),
+    client.from("tasks").select("id, title").limit(500),
+  ]);
+  const taskTitles = new Map(
+    (taskResult.data ?? []).map((task) => [task.id, task.title]),
+  );
 
-  const items: InboxItemView[] = (data ?? []).map((row) => {
+  const items: InboxItemView[] = (inboxResult.data ?? []).map((row) => {
     const item = inboxDto(row);
     const parsed = parsedInboxDraft.safeParse(item.parsedDraft);
     return {
       ...item,
       parsedDraft: parsed.success ? parsed.data : null,
+      linkedTaskTitle: item.linkedTaskId
+        ? (taskTitles.get(item.linkedTaskId) ?? null)
+        : null,
     };
   });
-  const initialLoadError = error
-    ? "暫時無法讀取已保存的收件匣。你仍可輸入原文，系統會保留失敗時的文字。"
-    : undefined;
+  const initialLoadError =
+    inboxResult.error || taskResult.error
+      ? "暫時無法讀取已保存的收件匣。你仍可輸入原文，系統會保留失敗時的文字。"
+      : undefined;
 
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">整理稍後再處理的事</p>
-        <h1>收件匣</h1>
+        <p className="eyebrow">需要你回答或確認的事</p>
+        <h1>待處理收件箱</h1>
         <p className="page-summary">
-          查看從專注頁快速記下的內容，再分類或建立為任務。
+          回答 AI
+          追問或回報方案進展，系統會把有根據的內容更新到任務；原始快速記錄仍可分類及建立任務。
         </p>
       </header>
       <InboxWorkspace

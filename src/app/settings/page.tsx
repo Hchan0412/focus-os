@@ -2,14 +2,16 @@ import Link from "next/link";
 import { aiRuntime, publicAiStatus } from "@/server/ai/runtime";
 import { confirmTimezone, signOut } from "@/server/auth/actions";
 import { requireOwner } from "@/server/auth/session";
+import { getGoogleCalendarStatus } from "@/server/calendar/google-calendar-service";
 import { profileDto } from "@/server/repositories/rows";
 import { AiSettings } from "./ai-settings";
+import { GoogleCalendarSettings } from "./google-calendar-settings";
 import { TimezoneField } from "./timezone-field";
 
 export default async function Settings({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; calendar?: string }>;
 }) {
   const { client, user, timezone } = await requireOwner({
     allowUnconfirmed: true,
@@ -21,7 +23,20 @@ export default async function Settings({
         version: 1,
       }
     : profileDto(profileResult.data);
-  const { status } = await searchParams;
+  const { status, calendar } = await searchParams;
+  const calendarStatus = await getGoogleCalendarStatus(client).catch(
+    () => null,
+  );
+  const calendarMessage =
+    calendar === "connected"
+      ? "Google Calendar 已連接。請選擇一個或多個同步來源。"
+      : calendar === "authorization_denied"
+        ? "Google 授權未完成或已失效；手動容量仍可使用。"
+        : calendar === "configuration_required"
+          ? "Google Calendar 伺服器設定未完成。"
+          : calendar === "oauth_failed" || calendar === "invalid_callback"
+            ? "未能完成 Google 授權，請重新連接。"
+            : null;
   return (
     <>
       <h1>設定</h1>
@@ -48,6 +63,22 @@ export default async function Settings({
           initialVersion={profile.version}
           status={publicAiStatus(aiRuntime())}
         />
+        {calendarStatus ? (
+          <GoogleCalendarSettings initialStatus={calendarStatus} />
+        ) : (
+          <section id="google-calendar" className="google-calendar-settings">
+            <h2>Google Calendar</h2>
+            <p role="alert">日曆狀態暫時無法讀取；手動容量仍可使用。</p>
+          </section>
+        )}
+        {calendarMessage ? (
+          <p
+            className="settings-message"
+            role={calendar?.includes("denied") ? "alert" : "status"}
+          >
+            {calendarMessage}
+          </p>
+        ) : null}
         <div className="settings-capacity-link">
           <div>
             <h2>輸入工作容量</h2>

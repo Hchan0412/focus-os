@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   type AiMetadata,
+  type AiTaskUpdateOutput,
   type AiUsage,
   type MicroActionSet,
   type ParsedInboxDraft,
@@ -22,6 +23,7 @@ import {
   DeepSeekProvider,
   type NudgeInput,
   type RecommendationCandidate,
+  type TaskUpdateInput,
 } from "./provider";
 import type { AiRuntime } from "./runtime";
 import { AiBudgetError, finishAiCall, reserveAiCall } from "./usage";
@@ -35,6 +37,18 @@ export type InboxAiSource = {
   id: string;
   rawText: string;
   kind: InboxKind;
+};
+
+export type FollowupTaskSnapshot = {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  deadlineKind: "none" | "hard" | "soft";
+  deadlineLocalDate: string | null;
+  targetDate: string | null;
+  originalEstimateMin: number | null;
+  remainingMin: number | null;
 };
 
 function disabledMetadata(reason: string): AiMetadata {
@@ -98,6 +112,134 @@ function safeFallbackReason(error: unknown) {
     return "AI 服務暫時無法使用，已改用本地結果。";
   }
   return "AI 服務暫時無法使用，已改用本地結果。";
+}
+
+function addDays(localDate: string, days: number) {
+  const [year, month, day] = localDate.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10);
+}
+
+const chineseDigits: Record<string, number> = {
+  零: 0,
+  一: 1,
+  二: 2,
+  兩: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+};
+
+function parseSmallChineseNumber(value: string) {
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === "十") return 10;
+  if (value.includes("十")) {
+    const [tens, ones] = value.split("十");
+    return (
+      (tens ? (chineseDigits[tens] ?? 0) : 1) * 10 +
+      (ones ? (chineseDigits[ones] ?? 0) : 0)
+    );
+  }
+  return chineseDigits[value] ?? null;
+}
+
+function localFollowupUpdate(
+  input: {
+    task: FollowupTaskSnapshot;
+    question: string;
+    response: string;
+  },
+  reason: string,
+): { output: AiTaskUpdateOutput; ai: AiMetadata } {
+  const patch: AiTaskUpdateOutput["patch"] = {};
+  const changes: string[] = [];
+  const response = input.response.trim();
+  const delay =
+    /(?:推遲|延後|延期|押後|delay(?:ed)?)[^\d一二兩三四五六七八九十]{0,8}(\d+|[一二兩三四五六七八九十]{1,3})\s*(天|日|days?)/i.exec(
+      response,
+    );
+  let nextQuestion: string | null = null;
+
+  if (delay) {
+    const days = parseSmallChineseNumber(delay[1]);
+    if (days != null && days > 0 && days <= 365) {
+      if (input.task.deadlineKind !== "none" && input.task.deadlineLocalDate) {
+        patch.deadlineLocalDate = addDays(input.task.deadlineLocalDate, days);
+        patch.deadlineKind = input.task.deadlineKind;
+        changes.push(`真實期限延後 ${days} 天`);
+      } else if (input.task.targetDate) {
+        patch.targetDate = addDays(input.task.targetDate, days);
+        changes.push(`建議目標日期延後 ${days} 天`);
+      }
+    }
+  }
+
+  const parsedResponse = parseTaskText(response, {
+    now: new Date(),
+    timezone: "UTC",
+  });
+  let estimateMinutes = parsedResponse.originalEstimateMin;
+  if (estimateMinutes == null) {
+    const estimate =
+      /([\d一二兩三四五六七八九十]{1,3})\s*(?:個)?(小時|鐘頭)/.exec(response);
+    const value = estimate ? parseSmallChineseNumber(estimate[1]) : null;
+    if (value != null && value > 0 && value <= 24) estimateMinutes = value * 60;
+  }
+  if (
+    estimateMinutes != null &&
+    /(多久|多少時間|估時|幾小時|幾分鐘|時間)/.test(input.question)
+  ) {
+    patch.originalEstimateMin = estimateMinutes;
+    if (input.task.remainingMin == null) patch.remainingMin = estimateMinutes;
+    changes.push(`估時更新為 ${estimateMinutes} 分鐘`);
+  }
+
+  const category = /(工作|學業|個人|社交)/.exec(response)?.[1];
+  if (category && /(類別|哪一類|分類)/.test(input.question)) {
+    patch.category = category;
+    changes.push(`類別更新為「${category}」`);
+  }
+
+  if (Object.keys(patch).length === 0) {
+    const progress = `進度：${response}`;
+    const maximumExisting = Math.max(0, 10_000 - progress.length - 1);
+    patch.description = input.task.description
+      ? `${input.task.description.slice(0, maximumExisting)}\n${progress}`
+      : progress.slice(0, 10_000);
+    changes.push("已把最新進度記錄到任務說明");
+  }
+
+  if (
+    /(多久|多少時間|估時|幾小時|幾分鐘)/.test(input.question) &&
+    patch.originalEstimateMin == null
+  )
+    nextQuestion = "請再具體一點：這項工作大約需要多少小時或分鐘？";
+  else if (
+    /(哪一天|期限|日期)/.test(input.question) &&
+    patch.deadlineLocalDate == null &&
+    patch.targetDate == null
+  )
+    nextQuestion = "請提供明確日期，並說明它是真實期限還是建議目標日期。";
+
+  return {
+    output: {
+      taskId: input.task.id,
+      summary:
+        changes.length > 0
+          ? `已根據你的回覆${changes.join("、")}。`
+          : "已記錄回覆，但仍需要更多資料才能更新任務。",
+      patch,
+      changes,
+      nextQuestion,
+    },
+    ai: disabledMetadata(reason),
+  };
 }
 
 function providerFor(
@@ -266,6 +408,131 @@ export async function parseInboxDraft(
         reason,
       }),
     };
+  }
+}
+
+function validTaskUpdate(
+  task: FollowupTaskSnapshot,
+  output: AiTaskUpdateOutput,
+) {
+  if (output.taskId !== task.id) return false;
+  const nextDeadlineKind = output.patch.deadlineKind ?? task.deadlineKind;
+  const nextDeadlineDate =
+    output.patch.deadlineLocalDate === undefined
+      ? task.deadlineLocalDate
+      : output.patch.deadlineLocalDate;
+  if (nextDeadlineKind !== "none" && !nextDeadlineDate) return false;
+  if (nextDeadlineKind === "none" && nextDeadlineDate) return false;
+  if (
+    output.patch.originalEstimateMin != null &&
+    (!Number.isInteger(output.patch.originalEstimateMin) ||
+      output.patch.originalEstimateMin < 0)
+  )
+    return false;
+  if (
+    output.patch.remainingMin != null &&
+    (!Number.isInteger(output.patch.remainingMin) ||
+      output.patch.remainingMin < 0)
+  )
+    return false;
+  return true;
+}
+
+export async function interpretInboxFollowup(
+  client: SupabaseClient,
+  options: {
+    task: FollowupTaskSnapshot;
+    itemType: "tradeoff_follow_up" | "clarification";
+    question: string;
+    response: string;
+    profile: AiProfile;
+    runtime: AiRuntime;
+    provider?: AIProvider;
+    now?: Date;
+  },
+): Promise<{ output: AiTaskUpdateOutput; ai: AiMetadata }> {
+  const fallback = localFollowupUpdate(
+    {
+      task: options.task,
+      question: options.question,
+      response: options.response,
+    },
+    "AI 未使用，已用本地規則解讀回覆。",
+  );
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider) return fallback;
+  if (!options.profile.aiConsent)
+    return localFollowupUpdate(
+      options,
+      "尚未同意使用 AI，已用本地規則解讀回覆。",
+    );
+
+  const now = options.now ?? new Date();
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "updateTask",
+      promptVersion: promptVersions.updateTask,
+      localDate,
+    });
+    const input: TaskUpdateInput = {
+      taskId: options.task.id,
+      task: {
+        title: options.task.title,
+        description: options.task.description,
+        category: options.task.category,
+        deadlineKind: options.task.deadlineKind,
+        deadlineLocalDate: options.task.deadlineLocalDate,
+        targetDate: options.task.targetDate,
+        originalEstimateMin: options.task.originalEstimateMin,
+        remainingMin: options.task.remainingMin,
+      },
+      itemType: options.itemType,
+      question: options.question,
+      response: options.response,
+      now: now.toISOString(),
+      localDate,
+      timezone: options.profile.timezone,
+    };
+    const result = await provider.updateTask(input);
+    if (!validTaskUpdate(options.task, result.data))
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+    return {
+      output: result.data,
+      ai: usedMetadata({
+        model: result.model,
+        promptVersion: result.promptVersion,
+        latencyMs: result.latencyMs,
+        usage: result.usage,
+      }),
+    };
+  } catch (error) {
+    const reason = safeFallbackReason(error);
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: reason,
+      });
+    }
+    return localFollowupUpdate(options, `${reason} 已用本地規則解讀回覆。`);
   }
 }
 
