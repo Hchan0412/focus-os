@@ -3,6 +3,7 @@ import { apiError, apiSuccess } from "@/lib/api/response";
 import { apiUser } from "@/server/auth/api";
 import { databaseProblem } from "@/server/repositories/mutations";
 import { profileDto } from "@/server/repositories/rows";
+import { activeSessionView } from "@/server/services/sessions";
 
 export async function GET() {
   return handleApi(async (currentRequestId) => {
@@ -15,7 +16,7 @@ export async function GET() {
         { requestId: currentRequestId },
       );
 
-    const [profileResult, taskCountResult, inboxCountResult] =
+    const [profileResult, taskCountResult, inboxCountResult, activeSession] =
       await Promise.all([
         authenticated.client.from("profiles").select("*").single(),
         authenticated.client
@@ -25,6 +26,7 @@ export async function GET() {
         authenticated.client
           .from("inbox_items")
           .select("id", { count: "exact", head: true }),
+        activeSessionView(authenticated.client),
       ]);
     const error =
       profileResult.error || taskCountResult.error || inboxCountResult.error;
@@ -34,7 +36,7 @@ export async function GET() {
       {
         schemaVersion: 1,
         profile: profileDto(profileResult.data),
-        activeSession: null,
+        activeSession,
         todayAssessment: null,
         snapshot: {
           activeTaskCount: taskCountResult.count ?? 0,

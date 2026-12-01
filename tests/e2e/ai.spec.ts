@@ -184,6 +184,8 @@ test("DEV-012–014 shows editable draft and focus outcome actions", async ({
   await expect(page.getByRole("button", { name: "幫我開始" })).toHaveCount(0);
   await expect(page.getByText("這次要做到哪裡？")).toHaveCount(0);
   await expect(page.getByText("完成任務或先停在這裡")).toHaveCount(0);
+  await page.getByRole("button", { name: "開始專注" }).click();
+  await expect(page.locator(".session-timer")).toBeVisible();
   await expect(page.getByRole("button", { name: "完成任務" })).toBeVisible();
   await expect(page.getByRole("button", { name: "結束專注" })).toBeVisible();
   await page.waitForTimeout(300);
@@ -201,14 +203,14 @@ test("DEV-012–014 shows editable draft and focus outcome actions", async ({
   });
   await page.getByRole("button", { name: "結束專注" }).click();
   const progressNote = "已完成客戶報告大綱，明天繼續整理數據";
-  await page.getByLabel("這次完成了什麼進度？").fill(progressNote);
+  await page.getByLabel("剩餘分鐘（選填）").fill("30");
+  await page.getByLabel("本次進度").fill(progressNote);
   await page.screenshot({
     path: `docs/acceptance/dev-012-014/focus-outcome-${info.project.name}.png`,
     fullPage: true,
   });
-  await page.getByRole("button", { name: "儲存進度並結束" }).click();
-  await expect(page.getByText("本次進度已保存")).toBeVisible();
-  await expect(page.getByText(`完成進度：${progressNote}`)).toBeVisible();
+  await page.getByRole("button", { name: "結束專注" }).last().click();
+  await expect(page.getByText("專注已結束；工作尚未完成。")).toBeVisible();
   await page.screenshot({
     path: `docs/acceptance/dev-012-014/focus-progress-saved-${info.project.name}.png`,
     fullPage: true,
@@ -216,8 +218,9 @@ test("DEV-012–014 shows editable draft and focus outcome actions", async ({
 
   await page.goto("/focus");
   await page.getByRole("button", { name: "開始，顯示現在要做的工作" }).click();
+  await page.getByRole("button", { name: "開始專注" }).click();
   await page.getByRole("button", { name: "完成任務" }).click();
-  await expect(page.getByText(/已標記完成/)).toBeVisible();
+  await expect(page.getByText("任務已完成，工時只記錄一次。")).toBeVisible();
 
   const completedTasks = await page.evaluate(async () => {
     const response = await fetch("/api/v1/tasks?limit=100");

@@ -136,6 +136,36 @@ pnpm test:ai
 
 桌面及手機的草稿與本地備援畫面保存在 [`docs/acceptance/dev-012-014/`](docs/acceptance/dev-012-014/)。
 
+## DEV-015–017 工作階段、回饋切換與跨裝置接續
+
+`/focus` 的「開始專注」會建立伺服器權威工作階段。工作階段區只顯示一個中央計時器，不重複任務名稱、狀態標籤或建議分鐘。開始、暫停、恢復、結束及工時寫入均經交易式 RPC；同一帳戶以 partial unique index 保證最多一個未結束 session，兩部裝置同時開始只會得到同一個 session。第二部裝置必須明確接管，舊裝置使用過期版本繼續操作會收到 `409`。
+
+計時器只顯示由資料庫 interval 與伺服器時間計算的時長，不以 `setInterval` 累加秒數。暫停會關閉目前 interval，恢復時建立新 interval；頁面重新整理、返回前景或重新連線後會重新取得伺服器狀態。離開或鎖屏不會自動暫停，但結束專注只需記錄本次進度；剩餘分鐘為選填，不再要求選擇結束狀態或另外確認長間隔。「完成任務」會直接完成，「結束專注」代表停止尚未完成的工作。
+
+建議時間到達後會詢問繼續、回報部分完成、調整剩餘時間或結束。部分完成需要進度及更新後剩餘工時；受阻需要原因。切換工作會先顯示下一項候選及建議時間，只有再次確認才結束目前 session、記錄切換原因並開始新工作。
+
+本機 Supabase 套用 migration 後可執行：
+
+```sh
+pnpm test:sessions
+```
+
+主要 session API：
+
+| Method + Path | 行為 |
+| --- | --- |
+| `POST /api/v1/sessions/start` | 以推薦 decision、task、device 及目前 snapshot 開始或取回唯一 session |
+| `GET /api/v1/sessions/active` | 讀取目前 active／paused session 及伺服器時間 |
+| `GET /api/v1/sessions/:id` | 返回權威 session、intervals 及重新計算後秒數 |
+| `POST /api/v1/sessions/:id/pause` | 關閉活動 interval 並暫停任務 |
+| `POST /api/v1/sessions/:id/resume` | 開啟新 interval 並恢復任務 |
+| `POST /api/v1/sessions/:id/takeover` | 更新 session 的持有裝置與版本 |
+| `POST /api/v1/sessions/:id/feedback` | 記錄繼續、部分完成、受阻或估時調整 |
+| `POST /api/v1/sessions/:id/finish` | 交易式結束 session、寫入工時、進度及任務狀態 |
+| `POST /api/v1/decisions/:id/switch` | `confirm=false` 預覽；`confirm=true` 才切換 |
+
+桌面及手機測試畫面保存在 [`docs/acceptance/dev-015-017/`](docs/acceptance/dev-015-017/)。Safari、真機鎖屏及 Realtime 仍為 `NOT RUN`。
+
 ## DEV-004 Google Calendar PoC
 
 PoC 頁面位於 `/dev/google-calendar-poc`，由 `GOOGLE_CALENDAR_POC_ENABLED=true` 啟用。它只要求 Google Calendar 的 FreeBusy 與 CalendarList read-only scopes。本機 token 保留於單一伺服器程序記憶體；Vercel Preview 因 serverless 執行特性，使用 AES-256-GCM 加密的 HttpOnly Cookie 保存 refresh token。兩者都不會把明文 token 寫入資料庫或瀏覽器可讀儲存。

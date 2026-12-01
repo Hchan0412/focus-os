@@ -2,19 +2,25 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import type { Device } from "@/contracts/domain";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
+import type { SessionView } from "@/server/services/sessions";
 import { FocusNudge } from "./focus-nudge";
-import { FocusOutcomeActions } from "./focus-outcome-actions";
+import { FocusSessionPanel } from "./focus-session-panel";
 import { QuickCapture } from "./quick-capture";
 
 export function FocusCard({
   assessment,
+  activeSession,
+  deviceType,
   loadError,
 }: {
   assessment: AssessmentEnvelope | null;
+  activeSession: SessionView | null;
+  deviceType: Device;
   loadError?: string;
 }) {
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(activeSession !== null);
 
   if (!started)
     return (
@@ -31,6 +37,56 @@ export function FocusCard({
         >
           <span className="focus-play-icon" aria-hidden="true" />
         </button>
+      </section>
+    );
+
+  if (activeSession)
+    return (
+      <section className="focus-result" aria-live="polite">
+        <article
+          aria-labelledby="focus-card-title"
+          className="focus-card focus-result-card active_session"
+        >
+          <p className="eyebrow">
+            {activeSession.status === "paused" ? "已暫停" : "現在做這個"}
+          </p>
+          <h2 id="focus-card-title">{activeSession.taskTitle}</h2>
+          {assessment?.result.kind === "recommendation" &&
+            assessment.result.recommendation.taskId ===
+              activeSession.taskId && (
+              <>
+                <FocusNudge
+                  decisionId={assessment.result.decisionId}
+                  initialNudge={assessment.result.recommendation.nudge}
+                />
+                <dl className="focus-summary">
+                  <div>
+                    <dt>建議原因</dt>
+                    <dd>{assessment.result.recommendation.reason}</dd>
+                  </div>
+                  <div>
+                    <dt>預計完成時間</dt>
+                    <dd>
+                      {assessment.result.recommendation.suggestedMinutes} 分鐘
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            )}
+          <FocusSessionPanel
+            decisionId={activeSession.decisionId}
+            expectedSnapshot={assessment?.decision.snapshotHash ?? null}
+            taskId={activeSession.taskId}
+            deviceType={deviceType}
+            initialSession={activeSession}
+          />
+          <Link
+            className="primary-link focus-detail-link"
+            href={`/tasks?taskId=${encodeURIComponent(activeSession.taskId)}`}
+          >
+            查看詳細任務
+          </Link>
+        </article>
       </section>
     );
 
@@ -76,9 +132,12 @@ export function FocusCard({
                 <dd>{result.recommendation.suggestedMinutes} 分鐘</dd>
               </div>
             </dl>
-            <FocusOutcomeActions
+            <FocusSessionPanel
+              decisionId={result.decisionId}
+              expectedSnapshot={result.snapshotHash}
               taskId={result.recommendation.taskId}
-              taskTitle={result.recommendation.taskTitle}
+              deviceType={deviceType}
+              initialSession={null}
             />
             <Link
               className="primary-link focus-detail-link"

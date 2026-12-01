@@ -315,7 +315,7 @@ If essential context is missing, identify only the necessary missing field.
 - Manifest: name `FOCUS OS`、short_name `Focus OS`、start_url `/focus`、scope `/`、display `standalone`、192/512 icons 及 maskable icon、theme/background color；HTTPS。iOS 加入主畫面及 macOS Safari 加入 Dock 的流程以實機確認。
 - Service Worker cache 僅版本化靜態資產及不含私人資料的離線 shell。禁止 cache auth、API JSON、私人 SSR HTML。更新時在安全狀態提示重載，不中斷 session 或丟失輸入。
 - IndexedDB 按帳戶 namespace 儲存最小推薦 snapshot、原文 outbox、未確認工時草稿；預設不保存客戶詳細描述。顯示 last synced、offline、stale。登出/換帳戶清除本地私人資料；不依賴瀏覽器儲存永久存在。離線 outbox 用 client UUID + idempotency key，恢復前景且網絡可用時重送；不依賴 Background Sync。
-- 計時器不能依賴 setInterval 累加秒數；伺服器記錄 started_at、pause/resume timestamps，UI 用 timestamp 差及已累積活動秒數計算。背景/鎖屏/重新整理後重算。離開 App 不等於暫停，也不代表實際一直工作；長時間間隔在結束時要求確認或修正。超過建議時長只提示，不自行 finish。所有工時以使用者確認結果為準。
+- 計時器不能依賴 setInterval 累加秒數；伺服器記錄 started_at、pause/resume timestamps，UI 用 timestamp 差及已累積活動秒數計算。背景/鎖屏/重新整理後重算。離開 App 不等於暫停，也不代表實際一直工作。產品擁有者於 2026-12-01 決定取消額外長間隔確認；「結束專注」以伺服器時數停止未完成工作，只需本次進度，剩餘分鐘為選填。超過建議時長只提示，不自行 finish。
 - Supabase Realtime 只作更新提示；初次、visibilitychange、reconnect 及衝突後重新 GET bootstrap。所有 session 寫入使用 DB transaction/唯一索引；第二台裝置發現 active session 顯示恢復或明確接管，不另起計時。接管須更新 device_id/version；舊裝置更新回 409。離線不能保證全球鎖，故不允許離線正式 start。
 - Web Push 非核心依賴，延後至基本 PWA 穩定；iOS 安裝與權限條件、通知遞送不保證，不能作截止提醒唯一機制。預設只提示重大風險；不推送休息時的催促。
 
