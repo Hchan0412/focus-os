@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useMemo, useState } from "react";
+import { AutoFitHeading, AutoFitSpan } from "@/components/auto-fit-text";
 import type {
   DeadlineKind,
   Device,
@@ -193,6 +194,18 @@ function deadlineLabel(task: TaskView, timezone: string) {
   return "期限未完整";
 }
 
+function minutesLabel(value: number | null) {
+  return value == null ? "未設定" : `${value} 分鐘`;
+}
+
+function timestampLabel(value: string, timezone: string) {
+  return new Intl.DateTimeFormat("zh-HK", {
+    timeZone: timezone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 export function TasksWorkspace({
   initialTasks,
   initialDependencies,
@@ -221,6 +234,7 @@ export function TasksWorkspace({
   const [commitmentFilter, setCommitmentFilter] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -230,6 +244,16 @@ export function TasksWorkspace({
 
   const selectedTask = tasks.find((task) => task.id === selectedId) ?? null;
   const selectedDraft = selectedId ? drafts[selectedId] : undefined;
+  const selectedDependencies = selectedTask
+    ? dependencies
+        .filter((dependency) => dependency.taskId === selectedTask.id)
+        .map((dependency) => ({
+          id: dependency.dependsOnTaskId,
+          title:
+            tasks.find((task) => task.id === dependency.dependsOnTaskId)
+              ?.title ?? "未知任務",
+        }))
+    : [];
 
   const visibleTasks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("zh-Hant");
@@ -255,6 +279,31 @@ export function TasksWorkspace({
       ...current,
       [selectedId]: { ...current[selectedId], ...patch },
     }));
+  }
+
+  function selectTask(taskId: string) {
+    setSelectedId(taskId);
+    setEditing(false);
+  }
+
+  function startEditing() {
+    if (!selectedTask) return;
+    setDrafts((current) => ({
+      ...current,
+      [selectedTask.id]: draftFromTask(selectedTask, dependencies, timezone),
+    }));
+    setFeedback(null);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    if (!selectedTask) return;
+    setDrafts((current) => ({
+      ...current,
+      [selectedTask.id]: draftFromTask(selectedTask, dependencies, timezone),
+    }));
+    setFeedback(null);
+    setEditing(false);
   }
 
   function dependsOnPath(fromTaskId: string, targetTaskId: string) {
@@ -378,6 +427,7 @@ export function TasksWorkspace({
         type: "success",
         message: `已儲存「${updated.title}」，版本 ${updated.version}。`,
       });
+      setEditing(false);
     } catch (error) {
       setFeedback({
         type: "error",
@@ -425,6 +475,7 @@ export function TasksWorkspace({
         type: "success",
         message: "任務已封存，歷史與依賴仍然保留。",
       });
+      setEditing(false);
     } catch (error) {
       setFeedback({
         type: "error",
@@ -546,9 +597,14 @@ export function TasksWorkspace({
                         task.archivedAt ? "archived" : ""
                       }`}
                       aria-pressed={active}
-                      onClick={() => setSelectedId(task.id)}
+                      onClick={() => selectTask(task.id)}
                     >
-                      <span className="task-list-title">{task.title}</span>
+                      <AutoFitSpan
+                        className="task-list-title"
+                        text={task.title}
+                      >
+                        {task.title}
+                      </AutoFitSpan>
                       <span className="task-badges">
                         <span>{statusLabels[task.status]}</span>
                         <span>{commitmentLabels[task.commitment]}</span>
@@ -569,260 +625,343 @@ export function TasksWorkspace({
 
         <section className="task-editor" aria-labelledby="task-editor-title">
           {!selectedTask || !selectedDraft ? (
-            <p className="empty-state">選一項任務後即可編輯。</p>
+            <p className="empty-state">選一項任務後即可查看詳細資料。</p>
           ) : (
             <>
               <div className="task-editor-heading">
-                <div>
-                  <p className="eyebrow">任務詳情</p>
-                  <h2 id="task-editor-title">
-                    {selectedTask.archivedAt ? "已封存任務" : "編輯任務"}
-                  </h2>
+                <div className="task-detail-heading-copy">
+                  <p className="eyebrow">
+                    {editing ? "修改任務資料" : "任務詳情"}
+                  </p>
+                  {editing ? (
+                    <h2 id="task-editor-title">編輯任務</h2>
+                  ) : (
+                    <AutoFitHeading
+                      className="task-detail-title"
+                      id="task-editor-title"
+                      text={selectedTask.title}
+                    >
+                      {selectedTask.title}
+                    </AutoFitHeading>
+                  )}
                 </div>
-                <span className="task-version">
-                  版本 {selectedTask.version}
-                </span>
+                <div className="task-detail-tools">
+                  <span className="task-version">
+                    版本 {selectedTask.version}
+                  </span>
+                  {!selectedTask.archivedAt && !editing && (
+                    <button
+                      className="primary-button task-edit-button"
+                      type="button"
+                      onClick={startEditing}
+                    >
+                      編輯任務
+                    </button>
+                  )}
+                </div>
               </div>
               {selectedTask.archivedAt && (
                 <p className="archived-notice">
-                  此任務已於{" "}
-                  {new Intl.DateTimeFormat("zh-HK", {
-                    timeZone: timezone,
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(selectedTask.archivedAt))}
+                  此任務已於 {timestampLabel(selectedTask.archivedAt, timezone)}
                   封存。內容及依賴保留作歷史紀錄。
                 </p>
               )}
-              <form
-                className="task-editor-form"
-                onSubmit={(event) => void saveTask(event)}
-              >
-                <fieldset disabled={Boolean(selectedTask.archivedAt) || saving}>
-                  <div className="task-form-grid">
-                    <label className="task-title-field">
-                      <span>任務名稱</span>
-                      <input
-                        value={selectedDraft.title}
-                        onChange={(event) =>
-                          updateDraft({ title: event.target.value })
-                        }
-                        maxLength={200}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>類別</span>
-                      <input
-                        value={selectedDraft.category}
-                        onChange={(event) =>
-                          updateDraft({ category: event.target.value })
-                        }
-                        maxLength={80}
-                        placeholder="例如：學業、工作"
-                      />
-                    </label>
-                    <label className="task-description-field">
-                      <span>說明</span>
-                      <textarea
-                        value={selectedDraft.description}
-                        onChange={(event) =>
-                          updateDraft({ description: event.target.value })
-                        }
-                        maxLength={10_000}
-                        rows={4}
-                      />
-                    </label>
-                    <label>
-                      <span>狀態</span>
-                      <select
-                        value={selectedDraft.status}
-                        onChange={(event) =>
-                          updateDraft({
-                            status: event.target.value as TaskStatus,
-                          })
-                        }
-                      >
-                        {statusOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>承諾</span>
-                      <select
-                        value={selectedDraft.commitment}
-                        onChange={(event) =>
-                          updateDraft({
-                            commitment: event.target.value as TaskCommitment,
-                          })
-                        }
-                      >
-                        {commitmentOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>估時（分鐘）</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={1_440}
-                        value={selectedDraft.originalEstimate}
-                        onChange={(event) =>
-                          updateDraft({
-                            originalEstimate: event.target.value,
-                          })
-                        }
-                      />
-                      <small className="task-field-note">
-                        系統估時
-                        {selectedTask.adjustedEstimateMin == null
-                          ? "：未設定"
-                          : `：${selectedTask.adjustedEstimateMin} 分鐘`}
-                        。同類可靠完成樣本達 5 筆後，新任務會使用校準倍率。
-                      </small>
-                    </label>
-                    <label>
-                      <span>剩餘工時（分鐘）</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={1_440}
-                        value={selectedDraft.remaining}
-                        onChange={(event) =>
-                          updateDraft({ remaining: event.target.value })
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>期限類型</span>
-                      <select
-                        value={selectedDraft.deadlineKind}
-                        onChange={(event) =>
-                          updateDraft({
-                            deadlineKind: event.target.value as DeadlineKind,
-                          })
-                        }
-                      >
-                        <option value="none">無真實期限</option>
-                        <option value="hard">硬期限</option>
-                        <option value="soft">軟期限</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span>真實期限日期</span>
-                      <input
-                        type="date"
-                        value={selectedDraft.deadlineDate}
-                        onChange={(event) =>
-                          updateDraft({ deadlineDate: event.target.value })
-                        }
-                        disabled={selectedDraft.deadlineKind === "none"}
-                      />
-                    </label>
-                    <label>
-                      <span>目標日期（非承諾）</span>
-                      <input
-                        type="date"
-                        value={selectedDraft.targetDate}
-                        onChange={(event) =>
-                          updateDraft({ targetDate: event.target.value })
-                        }
-                      />
-                    </label>
-                    {selectedDraft.status === "blocked" && (
-                      <label className="task-description-field">
-                        <span>受阻原因</span>
+              {editing ? (
+                <form
+                  className="task-editor-form"
+                  onSubmit={(event) => void saveTask(event)}
+                >
+                  <fieldset
+                    disabled={Boolean(selectedTask.archivedAt) || saving}
+                  >
+                    <div className="task-form-grid">
+                      <label className="task-title-field">
+                        <span>任務名稱</span>
                         <input
-                          value={selectedDraft.blockReason}
+                          value={selectedDraft.title}
                           onChange={(event) =>
-                            updateDraft({ blockReason: event.target.value })
+                            updateDraft({ title: event.target.value })
                           }
-                          maxLength={500}
+                          maxLength={200}
                           required
                         />
                       </label>
-                    )}
-                  </div>
+                      <label>
+                        <span>類別</span>
+                        <input
+                          value={selectedDraft.category}
+                          onChange={(event) =>
+                            updateDraft({ category: event.target.value })
+                          }
+                          maxLength={80}
+                          placeholder="例如：學業、工作"
+                        />
+                      </label>
+                      <label className="task-description-field">
+                        <span>說明</span>
+                        <textarea
+                          value={selectedDraft.description}
+                          onChange={(event) =>
+                            updateDraft({ description: event.target.value })
+                          }
+                          maxLength={10_000}
+                          rows={4}
+                        />
+                      </label>
+                      <label>
+                        <span>狀態</span>
+                        <select
+                          value={selectedDraft.status}
+                          onChange={(event) =>
+                            updateDraft({
+                              status: event.target.value as TaskStatus,
+                            })
+                          }
+                        >
+                          {statusOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>承諾</span>
+                        <select
+                          value={selectedDraft.commitment}
+                          onChange={(event) =>
+                            updateDraft({
+                              commitment: event.target.value as TaskCommitment,
+                            })
+                          }
+                        >
+                          {commitmentOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>估時（分鐘）</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={1_440}
+                          value={selectedDraft.originalEstimate}
+                          onChange={(event) =>
+                            updateDraft({
+                              originalEstimate: event.target.value,
+                            })
+                          }
+                        />
+                        <small className="task-field-note">
+                          系統估時
+                          {selectedTask.adjustedEstimateMin == null
+                            ? "：未設定"
+                            : `：${selectedTask.adjustedEstimateMin} 分鐘`}
+                          。同類可靠完成樣本達 5 筆後，新任務會使用校準倍率。
+                        </small>
+                      </label>
+                      <label>
+                        <span>剩餘工時（分鐘）</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={1_440}
+                          value={selectedDraft.remaining}
+                          onChange={(event) =>
+                            updateDraft({ remaining: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>期限類型</span>
+                        <select
+                          value={selectedDraft.deadlineKind}
+                          onChange={(event) =>
+                            updateDraft({
+                              deadlineKind: event.target.value as DeadlineKind,
+                            })
+                          }
+                        >
+                          <option value="none">無真實期限</option>
+                          <option value="hard">硬期限</option>
+                          <option value="soft">軟期限</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>真實期限日期</span>
+                        <input
+                          type="date"
+                          value={selectedDraft.deadlineDate}
+                          onChange={(event) =>
+                            updateDraft({ deadlineDate: event.target.value })
+                          }
+                          disabled={selectedDraft.deadlineKind === "none"}
+                        />
+                      </label>
+                      <label>
+                        <span>目標日期（非承諾）</span>
+                        <input
+                          type="date"
+                          value={selectedDraft.targetDate}
+                          onChange={(event) =>
+                            updateDraft({ targetDate: event.target.value })
+                          }
+                        />
+                      </label>
+                      {selectedDraft.status === "blocked" && (
+                        <label className="task-description-field">
+                          <span>受阻原因</span>
+                          <input
+                            value={selectedDraft.blockReason}
+                            onChange={(event) =>
+                              updateDraft({ blockReason: event.target.value })
+                            }
+                            maxLength={500}
+                            required
+                          />
+                        </label>
+                      )}
+                    </div>
 
-                  <fieldset className="dependency-fieldset">
-                    <legend>必須先完成</legend>
-                    <p>任務只會在所選依賴完成後進入可執行候選。</p>
-                    {dependencyCandidates.length === 0 ? (
-                      <p className="dependency-empty">沒有其他任務可選。</p>
-                    ) : (
-                      <div className="dependency-options">
-                        {dependencyCandidates.map((candidate) => {
-                          const checked = selectedDraft.dependencyIds.includes(
-                            candidate.id,
-                          );
-                          return (
-                            <label key={candidate.id}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                disabled={Boolean(
-                                  candidate.archivedAt && !checked,
-                                )}
-                                onChange={(event) =>
-                                  toggleDependency(
-                                    candidate.id,
-                                    event.target.checked,
-                                  )
-                                }
-                              />
-                              <span>
-                                {candidate.title}
-                                {candidate.archivedAt && (
-                                  <small>（已封存）</small>
-                                )}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <fieldset className="dependency-fieldset">
+                      <legend>必須先完成</legend>
+                      <p>任務只會在所選依賴完成後進入可執行候選。</p>
+                      {dependencyCandidates.length === 0 ? (
+                        <p className="dependency-empty">沒有其他任務可選。</p>
+                      ) : (
+                        <div className="dependency-options">
+                          {dependencyCandidates.map((candidate) => {
+                            const checked =
+                              selectedDraft.dependencyIds.includes(
+                                candidate.id,
+                              );
+                            return (
+                              <label key={candidate.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={Boolean(
+                                    candidate.archivedAt && !checked,
+                                  )}
+                                  onChange={(event) =>
+                                    toggleDependency(
+                                      candidate.id,
+                                      event.target.checked,
+                                    )
+                                  }
+                                />
+                                <span>
+                                  {candidate.title}
+                                  {candidate.archivedAt && (
+                                    <small>（已封存）</small>
+                                  )}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </fieldset>
+
+                    <div className="task-editor-actions">
+                      <button type="submit">
+                        {saving ? "儲存中…" : "儲存任務"}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={cancelEditing}
+                      >
+                        取消編輯
+                      </button>
+                      <button
+                        type="button"
+                        className="archive-button"
+                        onClick={() => void archiveTask()}
+                      >
+                        封存任務
+                      </button>
+                    </div>
                   </fieldset>
+                </form>
+              ) : (
+                <div className="task-detail-view">
+                  <section className="task-detail-description">
+                    <h3>說明</h3>
+                    <p className={selectedTask.description ? "" : "is-empty"}>
+                      {selectedTask.description || "尚未填寫任務說明。"}
+                    </p>
+                  </section>
 
-                  <div className="task-editor-actions">
-                    <button type="submit">
-                      {saving ? "儲存中…" : "儲存任務"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => {
-                        setDrafts((current) => ({
-                          ...current,
-                          [selectedTask.id]: draftFromTask(
-                            selectedTask,
-                            dependencies,
-                            timezone,
-                          ),
-                        }));
-                        setFeedback(null);
-                      }}
-                    >
-                      取消未儲存變更
-                    </button>
-                    <button
-                      type="button"
-                      className="archive-button"
-                      onClick={() => void archiveTask()}
-                    >
-                      封存任務
-                    </button>
-                  </div>
-                </fieldset>
-              </form>
+                  <dl className="task-detail-fields">
+                    <div>
+                      <dt>類別</dt>
+                      <dd>{selectedTask.category || "未分類"}</dd>
+                    </div>
+                    <div>
+                      <dt>狀態</dt>
+                      <dd>{statusLabels[selectedTask.status]}</dd>
+                    </div>
+                    <div>
+                      <dt>承諾</dt>
+                      <dd>{commitmentLabels[selectedTask.commitment]}</dd>
+                    </div>
+                    <div>
+                      <dt>真實期限</dt>
+                      <dd>{deadlineLabel(selectedTask, timezone)}</dd>
+                    </div>
+                    <div>
+                      <dt>目標日期</dt>
+                      <dd>
+                        {selectedTask.targetDate
+                          ? formatDate(selectedTask.targetDate)
+                          : "未設定"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>原始估時</dt>
+                      <dd>{minutesLabel(selectedTask.originalEstimateMin)}</dd>
+                    </div>
+                    <div>
+                      <dt>系統估時</dt>
+                      <dd>{minutesLabel(selectedTask.adjustedEstimateMin)}</dd>
+                    </div>
+                    <div>
+                      <dt>剩餘工時</dt>
+                      <dd>{minutesLabel(selectedTask.remainingMin)}</dd>
+                    </div>
+                  </dl>
+
+                  {selectedTask.status === "blocked" && (
+                    <section className="task-detail-description">
+                      <h3>受阻原因</h3>
+                      <p>{selectedTask.blockReason || "尚未填寫。"}</p>
+                    </section>
+                  )}
+
+                  <section className="task-detail-dependencies">
+                    <h3>必須先完成</h3>
+                    {selectedDependencies.length === 0 ? (
+                      <p className="is-empty">沒有前置任務。</p>
+                    ) : (
+                      <ul>
+                        {selectedDependencies.map((dependency) => (
+                          <li key={dependency.id}>{dependency.title}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  <p className="task-detail-updated">
+                    最後更新：{timestampLabel(selectedTask.updatedAt, timezone)}
+                  </p>
+                </div>
+              )}
             </>
           )}
         </section>

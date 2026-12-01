@@ -85,6 +85,11 @@ test("DEV-007 searches, edits, links and archives a task", async ({
 
   await page.locator(".task-list-item").filter({ hasText: firstTitle }).click();
   const editor = page.locator(".task-editor");
+  await expect(
+    editor.getByRole("heading", { name: firstTitle, exact: true }),
+  ).toBeVisible();
+  await expect(editor.getByLabel("任務名稱")).toHaveCount(0);
+  await editor.getByRole("button", { name: "編輯任務" }).click();
   const commitmentSelect = editor
     .locator("label")
     .filter({ hasText: /^承諾/ })
@@ -99,6 +104,7 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   await editor.getByRole("checkbox", { name: new RegExp(secondTitle) }).check();
   await editor.getByRole("button", { name: "儲存任務" }).click();
   await expect(page.getByText(/已儲存.*版本 2/)).toBeVisible();
+  await expect(editor.getByLabel("任務名稱")).toHaveCount(0);
 
   await page.reload();
   await page.getByLabel("搜尋任務").fill(updatedTitle);
@@ -106,6 +112,8 @@ test("DEV-007 searches, edits, links and archives a task", async ({
     .locator(".task-list-item")
     .filter({ hasText: updatedTitle })
     .click();
+  await expect(editor.getByLabel("任務名稱")).toHaveCount(0);
+  await editor.getByRole("button", { name: "編輯任務" }).click();
   await expect(commitmentSelect).toHaveValue("committed");
   await expect(editor.getByLabel("期限類型")).toHaveValue("hard");
   await expect(editor.getByLabel("真實期限日期")).toHaveValue("2026-12-08");

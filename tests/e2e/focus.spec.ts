@@ -197,10 +197,30 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
     fullPage: true,
   });
   await startButton.click();
-  await expect(page.getByLabel("快速記錄一句話")).toHaveCount(0);
+  await expect(page.getByLabel("快速記錄一句話")).toBeVisible();
+  const focusedCaptureBox = await page.locator(".quick-capture").boundingBox();
+  const recommendationCard = page.locator(".focus-result-card");
   await expect(
     page.getByRole("heading", { name: homeworkTitle }),
   ).toBeVisible();
+  const recommendationCardBox = await recommendationCard.boundingBox();
+  if (!focusedCaptureBox || !recommendationCardBox)
+    throw new Error("Quick capture or recommendation card is unavailable");
+  expect(focusedCaptureBox.y + focusedCaptureBox.height).toBeLessThan(
+    recommendationCardBox.y,
+  );
+  const titleLayout = await page
+    .getByRole("heading", { name: homeworkTitle })
+    .evaluate((element) => {
+      const style = window.getComputedStyle(element);
+      return {
+        height: element.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(style.lineHeight),
+        whiteSpace: style.whiteSpace,
+      };
+    });
+  expect(titleLayout.whiteSpace).toBe("nowrap");
+  expect(titleLayout.height).toBeLessThan(titleLayout.lineHeight * 1.35);
   await expect(page.getByText("建議原因")).toBeVisible();
   await expect(page.getByText("預計完成時間")).toBeVisible();
   await expect(page.getByText(/^\d+ 分鐘$/)).toBeVisible();
@@ -234,6 +254,11 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   );
   await detailLink.click();
   await expect(page).toHaveURL(`/tasks?taskId=${recommendedTaskId}`);
+  await expect(page.getByLabel("任務名稱")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: homeworkTitle, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "編輯任務" }).click();
   await expect(page.getByLabel("任務名稱")).toHaveValue(homeworkTitle);
   await page.goto("/focus");
   await startButton.click();

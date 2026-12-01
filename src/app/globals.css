@@ -99,6 +99,15 @@ h2 {
   font-weight: 750;
   margin: 0.5rem 0;
 }
+.auto-fit-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lead {
   font-size: 1.15rem;
 }
@@ -499,6 +508,22 @@ body:not(:has(aside)) main {
   margin: 0.45rem 0 0.75rem;
   font-size: clamp(2.3rem, 6vw, 4.5rem);
   line-height: 1.08;
+}
+.focus-result-card .focus-task-title {
+  --auto-fit-min: 1.45rem;
+  max-width: 100%;
+}
+.focus-result.focus-result-with-capture {
+  align-content: start;
+  place-items: start center;
+  gap: 1.5rem;
+  padding-top: clamp(0.5rem, 3vh, 2rem);
+}
+.focus-result-with-capture > article {
+  width: min(100%, 48rem);
+}
+.focus-result-with-capture .focus-result-card {
+  margin-top: 0;
 }
 .focus-nudge-row {
   display: grid;
@@ -1140,7 +1165,7 @@ body:not(:has(aside)) main {
 .task-index-heading,
 .task-editor-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
 }
@@ -1189,9 +1214,9 @@ body:not(:has(aside)) main {
   border-style: dashed;
 }
 .task-list-title {
+  --auto-fit-min: 0.72rem;
   font-weight: 750;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .task-badges {
   display: flex;
@@ -1213,6 +1238,29 @@ body:not(:has(aside)) main {
   min-width: 0;
   padding: clamp(1.25rem, 3vw, 2rem);
 }
+.task-detail-heading-copy {
+  min-width: 0;
+  flex: 1;
+}
+.task-editor-heading .task-detail-title {
+  --auto-fit-min: 1.2rem;
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  line-height: 1.18;
+}
+.task-detail-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+.task-edit-button {
+  width: auto;
+  min-height: 44px;
+  padding-inline: 1rem;
+}
 .task-editor-heading .eyebrow {
   margin-bottom: 0.2rem;
 }
@@ -1225,6 +1273,73 @@ body:not(:has(aside)) main {
 .task-editor-form {
   max-width: none;
   margin-top: 1.25rem;
+}
+.task-detail-view {
+  display: grid;
+  gap: 1.15rem;
+  margin-top: 1.5rem;
+}
+.task-detail-description,
+.task-detail-dependencies {
+  border-top: 1px solid var(--edge);
+  padding-top: 1rem;
+}
+.task-detail-description h3,
+.task-detail-dependencies h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1rem;
+}
+.task-detail-description p,
+.task-detail-dependencies p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.task-detail-description .is-empty,
+.task-detail-dependencies .is-empty,
+.task-detail-updated {
+  opacity: 0.65;
+}
+.task-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.65rem;
+  background: var(--edge);
+}
+.task-detail-fields > div {
+  min-width: 0;
+  padding: 0.8rem 0.9rem;
+  background: var(--surface);
+}
+.task-detail-fields dt {
+  margin: 0;
+  font-size: 0.78rem;
+}
+.task-detail-fields dd {
+  margin: 0.15rem 0 0;
+  font-weight: 650;
+}
+.task-detail-dependencies ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-detail-dependencies li {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.15rem 0.65rem;
+}
+.task-detail-updated {
+  margin: 0;
+  font-size: 0.82rem;
+  text-align: right;
 }
 .task-editor-form fieldset {
   min-width: 0;
@@ -1336,6 +1451,19 @@ form .archive-button {
   }
   .task-index {
     max-height: 22rem;
+  }
+  .task-editor-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .task-detail-tools {
+    justify-content: flex-start;
+  }
+  .task-edit-button {
+    width: 100%;
+  }
+  .task-detail-fields {
+    grid-template-columns: 1fr;
   }
   .task-title-field,
   .task-description-field {
@@ -1819,6 +1947,9 @@ form .capacity-clear {
   }
   .focus-result {
     place-items: start stretch;
+  }
+  .focus-result.focus-result-with-capture {
+    place-items: start center;
   }
   .focus-result-card {
     margin-top: 1rem;

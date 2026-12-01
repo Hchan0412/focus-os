@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { AutoFitHeading } from "@/components/auto-fit-text";
 import type { Device } from "@/contracts/domain";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
 import type { SessionView } from "@/server/services/sessions";
@@ -59,7 +60,11 @@ export function FocusCard({
 
   if (activeSession)
     return (
-      <section className="focus-result" aria-live="polite">
+      <section
+        className="focus-result focus-result-with-capture"
+        aria-live="polite"
+      >
+        <QuickCapture />
         <article
           aria-labelledby="focus-card-title"
           className="focus-card focus-result-card active_session"
@@ -67,7 +72,13 @@ export function FocusCard({
           <p className="eyebrow">
             {activeSession.status === "paused" ? "已暫停" : "現在做這個"}
           </p>
-          <h2 id="focus-card-title">{activeSession.taskTitle}</h2>
+          <AutoFitHeading
+            className="focus-task-title"
+            id="focus-card-title"
+            text={activeSession.taskTitle}
+          >
+            {activeSession.taskTitle}
+          </AutoFitHeading>
           {assessment?.result.kind === "recommendation" &&
             assessment.result.recommendation.taskId ===
               activeSession.taskId && (
@@ -132,7 +143,11 @@ export function FocusCard({
   const calendarNotice = calendarRecommendationNotice(assessment.calendar);
 
   return (
-    <section className="focus-result" aria-live="polite">
+    <section
+      className="focus-result focus-result-with-capture"
+      aria-live="polite"
+    >
+      <QuickCapture />
       <article
         aria-labelledby="focus-card-title"
         className={`focus-card focus-result-card ${result.kind}`}
@@ -140,7 +155,13 @@ export function FocusCard({
         {result.kind === "recommendation" && (
           <>
             <p className="eyebrow">現在做這個</p>
-            <h2 id="focus-card-title">{result.recommendation.taskTitle}</h2>
+            <AutoFitHeading
+              className="focus-task-title"
+              id="focus-card-title"
+              text={result.recommendation.taskTitle}
+            >
+              {result.recommendation.taskTitle}
+            </AutoFitHeading>
             <FocusNudge
               decisionId={result.decisionId}
               initialNudge={result.recommendation.nudge}
