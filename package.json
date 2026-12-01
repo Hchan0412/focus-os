@@ -17,6 +17,7 @@
     "test:tasks": "node --test tests/integration/dev007-task-workflow.mjs",
     "test:capacity": "node --test tests/integration/dev008-capacity-workflow.mjs",
     "test:decision": "node --test tests/integration/dev009-011-assessment-workflow.mjs",
+    "test:ai": "node --test tests/integration/dev012-014-ai-workflow.mjs",
     "test:google-calendar": "node --experimental-strip-types --test tests/integration/google-calendar/client.test.mjs",
     "test:e2e": "node tests/integration/run-auth-e2e.mjs",
     "build": "next build"

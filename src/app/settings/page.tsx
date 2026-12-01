@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { aiRuntime, publicAiStatus } from "@/server/ai/runtime";
 import { confirmTimezone, signOut } from "@/server/auth/actions";
 import { requireOwner } from "@/server/auth/session";
+import { profileDto } from "@/server/repositories/rows";
+import { AiSettings } from "./ai-settings";
 import { TimezoneField } from "./timezone-field";
 
 export default async function Settings({
@@ -8,7 +11,16 @@ export default async function Settings({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const { user, timezone } = await requireOwner({ allowUnconfirmed: true });
+  const { client, user, timezone } = await requireOwner({
+    allowUnconfirmed: true,
+  });
+  const profileResult = await client.from("profiles").select("*").single();
+  const profile = profileResult.error
+    ? {
+        aiConsent: false,
+        version: 1,
+      }
+    : profileDto(profileResult.data);
   const { status } = await searchParams;
   return (
     <>
@@ -31,6 +43,11 @@ export default async function Settings({
           )}
           <button type="submit">確認時區</button>
         </form>
+        <AiSettings
+          initialConsent={profile.aiConsent}
+          initialVersion={profile.version}
+          status={publicAiStatus(aiRuntime())}
+        />
         <div className="settings-capacity-link">
           <div>
             <h2>輸入工作容量</h2>

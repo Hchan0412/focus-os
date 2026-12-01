@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { type AiMetadata, aiMetadata } from "@/contracts/ai";
 import type { AssessmentRefresh } from "@/contracts/assessment";
 import type { Device } from "@/contracts/domain";
 import {
@@ -17,11 +18,25 @@ import type {
   TaskDependency,
 } from "@/domain/decision/types";
 import { RequestProblem } from "@/lib/api/request";
+import { aiRuntime } from "@/server/ai/runtime";
+import { enhanceRecommendation } from "@/server/ai/service";
 import { callMutation } from "@/server/repositories/mutations";
 import { profileDto, taskDto } from "@/server/repositories/rows";
 
 const algorithmVersion = "dde-1.0.0";
 const maximumHorizonDays = 90;
+
+function disabledAiMetadata(reason: string): AiMetadata {
+  return {
+    requested: false,
+    used: false,
+    model: null,
+    promptVersion: null,
+    latencyMs: null,
+    usage: null,
+    fallbackReason: reason,
+  };
+}
 
 export type AssessmentResult = DecisionResult & {
   decisionId: string;
@@ -32,6 +47,7 @@ export type AssessmentResult = DecisionResult & {
 
 export type AssessmentEnvelope = {
   createdDecision: boolean;
+  ai: AiMetadata;
   assessment: {
     id: string;
     localDate: string;
@@ -53,6 +69,7 @@ type AssessmentOptions = {
   device: Device;
   timezone: string;
   availableMinutes?: number | null;
+  energy?: "low" | "normal" | "high" | null;
   idempotencyKey?: string;
   expectedSnapshot?: string;
   now?: Date;
@@ -283,6 +300,8 @@ export async function buildDecisionSnapshot(
     profile: {
       defaultDailyWorkMinutes: profile.defaultDailyWorkMinutes,
       capacityBuffer: profile.capacityBuffer,
+      aiConsent: profile.aiConsent,
+      aiAvailable: aiRuntime().configured,
     },
   } satisfies DecisionSnapshot;
 }
@@ -305,7 +324,56 @@ export async function evaluateDailyAssessment(
       "任務或容量已更新，請使用最新推薦",
       { latestSnapshotHash: hash },
     );
-  const result = decide(snapshot);
+  const existing = await client
+    .from("daily_assessments")
+    .select("snapshot_hash, result_payload, decision_id")
+    .eq("local_date", snapshot.localDate)
+    .maybeSingle();
+  if (existing.error) throw existing.error;
+  const existingDecision =
+    existing.data?.snapshot_hash === hash
+      ? await client
+          .from("decisions")
+          .select("candidate_summary")
+          .eq("id", existing.data.decision_id)
+          .maybeSingle()
+      : null;
+  if (existingDecision?.error) throw existingDecision.error;
+  const storedAi = aiMetadata.safeParse(
+    (
+      existingDecision?.data?.candidate_summary as
+        | { ai?: unknown }
+        | null
+        | undefined
+    )?.ai,
+  );
+  let result: DecisionResult;
+  let currentAi: AiMetadata;
+  if (existing.data?.result_payload && existing.data.snapshot_hash === hash) {
+    result = existing.data.result_payload as DecisionResult;
+    currentAi = storedAi.success
+      ? storedAi.data
+      : disabledAiMetadata("已重用今日相同快照的本地推薦。");
+  } else {
+    const deterministic = decide(snapshot);
+    if (deterministic.kind === "recommendation") {
+      const enhanced = await enhanceRecommendation(client, {
+        result: deterministic,
+        snapshot,
+        profile: {
+          aiConsent: snapshot.profile.aiConsent,
+          timezone: snapshot.timezone,
+        },
+        runtime: aiRuntime(),
+        energy: options.energy,
+      });
+      result = enhanced.result;
+      currentAi = enhanced.ai;
+    } else {
+      result = deterministic;
+      currentAi = disabledAiMetadata("目前結果不需要 AI 選擇，沿用本地決策。");
+    }
+  }
   const idempotencyKey = options.idempotencyKey ?? randomUUID();
   const requestHash = createHash("sha256")
     .update(
@@ -314,6 +382,7 @@ export async function evaluateDailyAssessment(
         snapshotHash: hash,
         trigger: options.trigger,
         result,
+        ai: currentAi,
       }),
     )
     .digest("hex");
@@ -345,12 +414,17 @@ export async function evaluateDailyAssessment(
       },
       p_candidate_summary: {
         candidates: result.candidates,
+        ai: currentAi,
       },
       p_result_kind: result.kind,
       p_selected_task_id: selectedTaskId,
       p_explanation: resultExplanation(result),
       p_result_payload: result,
-      p_source: "deterministic",
+      p_source:
+        result.kind === "recommendation" &&
+        result.recommendation.source === "ai"
+          ? "ai"
+          : "deterministic",
       p_expires_at: expiresAt,
       p_mutation_id: idempotencyKey,
       p_request_hash: requestHash,
@@ -360,8 +434,12 @@ export async function evaluateDailyAssessment(
   );
   const assessment = response.assessment as DatabaseRow;
   const decision = response.decision as DatabaseRow;
+  const storedResponseAi = aiMetadata.safeParse(
+    ((decision.candidate_summary as { ai?: unknown } | null) ?? undefined)?.ai,
+  );
   return {
     createdDecision: response.createdDecision === true,
+    ai: storedResponseAi.success ? storedResponseAi.data : currentAi,
     assessment: {
       id: assessment.id as string,
       localDate: assessment.local_date as string,

@@ -158,15 +158,32 @@ function hasSafetyImpact(
 function recommendationText(risk: RiskLevel, capacity: CapacitySummary) {
   const deadlineText =
     risk === "overdue"
-      ? "真實期限已過，先完成最小可交付步驟並更新承諾。"
+      ? "期限已過，先完成最小的可交付部分。"
       : risk === "high"
-        ? "真實期限風險較高，需要先保障這項承諾。"
+        ? "期限很近，先推進最重要的一部分。"
         : risk === "unknown"
-          ? "容量仍不確定，先做可中斷的小步驟並在結束後重估。"
-          : "目前風險較可控，先完成一個清楚可交付的步驟。";
+          ? "容量未定，先做可中斷的小步驟。"
+          : "風險可控，先完成清楚的下一步。";
   return capacity.state === "unknown"
-    ? `${deadlineText} 尚未確認今天容量，建議先做短而可中斷的進度。`
+    ? `${deadlineText} 今日容量尚未確認。`
     : deadlineText;
+}
+
+function cantoneseNudge(
+  task: DecisionTask,
+  risk: RiskLevel,
+  capacity: CapacitySummary,
+  candidateCount: number,
+) {
+  if (risk === "overdue")
+    return `喂，期限都過咗啦，仲等？快啲埋咗「${task.title}」佢！`;
+  if (risk === "high")
+    return `喂，個期限殺到埋身啦，唔好再滑手機，先做「${task.title}」！`;
+  if (capacity.state === "unknown")
+    return `日曆唔會幫你交貨㗎，先開「${task.title}」做五分鐘先講！`;
+  if (candidateCount > 1)
+    return `喂，仲有 ${candidateCount} 單等緊你，唔好扮忙，先做「${task.title}」啦！`;
+  return `喂，唔好再拖啦，做住「${task.title}」一小步，好過不停換清單！`;
 }
 
 function suggestedMinutes(task: DecisionTask, capacity: CapacitySummary) {
@@ -185,6 +202,7 @@ function recommendation(
   task: DecisionTask,
   risk: RiskLevel,
   capacity: CapacitySummary,
+  candidateCount: number,
 ): Recommendation {
   const minutes = suggestedMinutes(task, capacity);
   return {
@@ -195,6 +213,7 @@ function recommendation(
     completionCriteria:
       "這個小步驟已保存或可展示；不需要在本次時段完成整項工作。",
     reason: recommendationText(risk, capacity),
+    nudge: cantoneseNudge(task, risk, capacity, candidateCount),
     riskLevel: risk,
     source: "deterministic",
     assumptions: [
@@ -205,6 +224,7 @@ function recommendation(
       {
         text: `打開「${task.title}」並找到第一個具體步驟`,
         estimatedMinutes: 1,
+        completionCriteria: "已找到下一個可立即開始的具體步驟。",
       },
     ],
   };
@@ -340,7 +360,15 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
     const dependencyCount = candidates.filter((candidate) =>
       candidate.eligibilityReasons.includes("DEPENDENCY_PENDING"),
     ).length;
+    const pendingConfirmationCount = candidates.filter(
+      (candidate) =>
+        candidate.eligibilityReasons.includes("UNACCEPTED") ||
+        candidate.eligibilityReasons.includes("INBOX"),
+    ).length;
     const detail = [
+      pendingConfirmationCount
+        ? `${pendingConfirmationCount} 項尚未確認承諾或仍在待整理`
+        : "",
       blockedCount ? `${blockedCount} 項受阻` : "",
       dependencyCount ? `${dependencyCount} 項等待前置工作` : "",
       capacity.state === "unknown" ? "今日容量未知" : "",
@@ -348,7 +376,11 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
     return {
       ...baseResult,
       kind: "no_action",
-      reason: `目前沒有符合條件的下一步${detail.length ? `（${detail.join("、")}）` : ""}。`,
+      reason: `目前沒有符合條件的下一步${detail.length ? `（${detail.join("、")}）` : ""}。${
+        pendingConfirmationCount
+          ? "請到任務頁把要執行的工作設為個人承諾及可開始狀態。"
+          : ""
+      }`,
     };
   }
 
@@ -363,6 +395,11 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
   return {
     ...baseResult,
     kind: "recommendation",
-    recommendation: recommendation(selected, selectedSummary.risk, capacity),
+    recommendation: recommendation(
+      selected,
+      selectedSummary.risk,
+      capacity,
+      orderedCandidates.length,
+    ),
   };
 }

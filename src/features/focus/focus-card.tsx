@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
+import { FocusNudge } from "./focus-nudge";
+import { FocusOutcomeActions } from "./focus-outcome-actions";
 import { QuickCapture } from "./quick-capture";
 
 export function FocusCard({
@@ -60,6 +62,10 @@ export function FocusCard({
           <>
             <p className="eyebrow">現在做這個</p>
             <h2 id="focus-card-title">{result.recommendation.taskTitle}</h2>
+            <FocusNudge
+              decisionId={result.decisionId}
+              initialNudge={result.recommendation.nudge}
+            />
             <dl className="focus-summary">
               <div>
                 <dt>建議原因</dt>
@@ -70,6 +76,10 @@ export function FocusCard({
                 <dd>{result.recommendation.suggestedMinutes} 分鐘</dd>
               </div>
             </dl>
+            <FocusOutcomeActions
+              taskId={result.recommendation.taskId}
+              taskTitle={result.recommendation.taskTitle}
+            />
             <Link
               className="primary-link focus-detail-link"
               href={`/tasks?taskId=${encodeURIComponent(

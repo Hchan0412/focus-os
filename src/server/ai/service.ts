@@ -1,0 +1,688 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  type AiMetadata,
+  type AiUsage,
+  type MicroActionSet,
+  type ParsedInboxDraft,
+  parsedInboxDraft,
+} from "@/contracts/ai";
+import type { Device, InboxKind } from "@/contracts/domain";
+import { formatDateInTimeZone } from "@/domain/availability";
+import type {
+  DecisionResult,
+  DecisionSnapshot,
+  RecommendationDecision,
+} from "@/domain/decision/types";
+import { parseTaskText } from "@/domain/tasks/text-parser";
+import { promptVersions } from "./prompts";
+import {
+  type AIProvider,
+  AiProviderError,
+  type DecomposeInput,
+  DeepSeekProvider,
+  type NudgeInput,
+  type RecommendationCandidate,
+} from "./provider";
+import type { AiRuntime } from "./runtime";
+import { AiBudgetError, finishAiCall, reserveAiCall } from "./usage";
+
+type AiProfile = {
+  aiConsent: boolean;
+  timezone: string;
+};
+
+export type InboxAiSource = {
+  id: string;
+  rawText: string;
+  kind: InboxKind;
+};
+
+function disabledMetadata(reason: string): AiMetadata {
+  return {
+    requested: false,
+    used: false,
+    model: null,
+    promptVersion: null,
+    latencyMs: null,
+    usage: null,
+    fallbackReason: reason,
+  };
+}
+
+function usedMetadata(options: {
+  model: string;
+  promptVersion: string;
+  latencyMs: number;
+  usage: AiUsage;
+}): AiMetadata {
+  return {
+    requested: true,
+    used: true,
+    ...options,
+    fallbackReason: null,
+  };
+}
+
+function failedMetadata(options: {
+  model: string;
+  promptVersion: string;
+  latencyMs: number;
+  usage: AiUsage | null;
+  reason: string;
+}): AiMetadata {
+  return {
+    requested: true,
+    used: false,
+    model: options.model,
+    promptVersion: options.promptVersion,
+    latencyMs: options.latencyMs,
+    usage: options.usage,
+    fallbackReason: options.reason,
+  };
+}
+
+function safeFallbackReason(error: unknown) {
+  if (error instanceof AiBudgetError)
+    return error.code === "AI_RATE_LIMIT"
+      ? "AI 請求太頻繁，已改用本地結果。"
+      : "已達今日 AI 用量上限，已改用本地結果。";
+  if (error instanceof AiProviderError) {
+    if (error.code === "timeout") return "AI 回應超時，已改用本地結果。";
+    if (error.code === "rate_limited") return "AI 服務限流，已改用本地結果。";
+    if (
+      error.code === "invalid_json" ||
+      error.code === "invalid_output" ||
+      error.code === "invalid_response"
+    )
+      return "AI 輸出未通過格式驗證，已改用本地結果。";
+    return "AI 服務暫時無法使用，已改用本地結果。";
+  }
+  return "AI 服務暫時無法使用，已改用本地結果。";
+}
+
+function providerFor(
+  runtime: AiRuntime,
+  provider?: AIProvider,
+): AIProvider | null {
+  if (!runtime.configured) return null;
+  return provider ?? new DeepSeekProvider(runtime);
+}
+
+function mergeParsedDraft(options: {
+  rawText: string;
+  now: Date;
+  timezone: string;
+  output: Awaited<ReturnType<AIProvider["parseTask"]>>["data"];
+  metadata: AiMetadata;
+}) {
+  const fallback = parseTaskText(options.rawText, {
+    now: options.now,
+    timezone: options.timezone,
+  });
+  const softIntent = /(希望|想|目標|理想|打算)/.test(options.rawText);
+  const fallbackHasDeadline = fallback.deadlineKind !== "none";
+  const aiDeadline = options.output.deadlineDraft;
+  const recognizedDate =
+    fallback.deadlineLocalDate ?? fallback.targetDate ?? null;
+  const deadlineKind = aiDeadline
+    ? softIntent
+      ? "soft"
+      : "hard"
+    : fallbackHasDeadline
+      ? fallback.deadlineKind
+      : "none";
+  const deadlineLocalDate =
+    aiDeadline || fallbackHasDeadline
+      ? (recognizedDate ?? aiDeadline?.localDate ?? null)
+      : null;
+  const targetDate =
+    deadlineKind === "none"
+      ? (recognizedDate ??
+        options.output.targetDateSuggestion?.localDate ??
+        fallback.targetDate)
+      : null;
+  const assumptions = [
+    ...options.output.assumptions,
+    ...options.output.unknownFields.map((field) => `待確認：${field}`),
+  ].slice(0, 10);
+  if (targetDate && deadlineKind === "none")
+    assumptions.push("目標日期由建議產生，不是真實期限。");
+  if (deadlineKind !== "none") assumptions.push("請在建立任務前確認真實期限。");
+
+  return parsedInboxDraft.parse({
+    schemaVersion: 1,
+    title: options.output.title,
+    description: options.output.description,
+    category: options.output.category ?? fallback.category,
+    kind: options.output.kind,
+    commitmentDraft: options.output.commitmentDraft,
+    deadlineKind,
+    deadlineLocalDate,
+    targetDate,
+    originalEstimateMin: options.output.estimateMinutes,
+    dateEvidence:
+      fallback.dateEvidence ??
+      aiDeadline?.evidence ??
+      options.output.targetDateSuggestion?.reason ??
+      options.output.dateEvidence,
+    assumptions: assumptions.slice(0, 10),
+    source: "ai",
+    ai: options.metadata,
+  });
+}
+
+export async function parseInboxDraft(
+  client: SupabaseClient,
+  options: {
+    item: InboxAiSource;
+    profile: AiProfile;
+    runtime: AiRuntime;
+    now?: Date;
+    provider?: AIProvider;
+  },
+): Promise<ParsedInboxDraft> {
+  const now = options.now ?? new Date();
+  const fallback = parseTaskText(options.item.rawText, {
+    now,
+    timezone: options.profile.timezone,
+  });
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider) {
+    return {
+      ...fallback,
+      kind:
+        options.item.kind === "unsorted" ? fallback.kind : options.item.kind,
+      ai: disabledMetadata(
+        options.runtime.enabled
+          ? "AI 服務尚未完成設定，使用本地解析。"
+          : "AI 功能目前關閉，使用本地解析。",
+      ),
+    };
+  }
+  if (!options.profile.aiConsent) {
+    return {
+      ...fallback,
+      kind:
+        options.item.kind === "unsorted" ? fallback.kind : options.item.kind,
+      ai: disabledMetadata("尚未同意傳送必要工作摘要至 AI，使用本地解析。"),
+    };
+  }
+
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "parseTask",
+      promptVersion: promptVersions.parseTask,
+      localDate,
+    });
+    const result = await provider.parseTask({
+      rawText: options.item.rawText,
+      now: now.toISOString(),
+      localDate,
+      timezone: options.profile.timezone,
+    });
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+    return mergeParsedDraft({
+      rawText: options.item.rawText,
+      now,
+      timezone: options.profile.timezone,
+      output: result.data,
+      metadata: usedMetadata({
+        model: result.model,
+        promptVersion: result.promptVersion,
+        latencyMs: result.latencyMs,
+        usage: result.usage,
+      }),
+    });
+  } catch (error) {
+    const reason = safeFallbackReason(error);
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: reason,
+      });
+    }
+    return {
+      ...fallback,
+      kind:
+        options.item.kind === "unsorted" ? fallback.kind : options.item.kind,
+      ai: failedMetadata({
+        model: options.runtime.model,
+        promptVersion: promptVersions.parseTask,
+        latencyMs: error instanceof AiProviderError ? error.latencyMs : 0,
+        usage: error instanceof AiProviderError ? error.usage : null,
+        reason,
+      }),
+    };
+  }
+}
+
+function recommendationCandidates(
+  snapshot: DecisionSnapshot,
+  result: DecisionResult,
+): RecommendationCandidate[] {
+  const tasks = new Map(snapshot.tasks.map((task) => [task.id, task]));
+  return result.candidates
+    .filter((candidate) => candidate.eligible)
+    .slice(0, 5)
+    .flatMap((candidate) => {
+      const task = tasks.get(candidate.taskId);
+      if (!task) return [];
+      return [
+        {
+          taskId: task.id,
+          title: task.title,
+          category: task.category,
+          remainingMinutes: task.remainingMin,
+          risk: candidate.risk,
+          score: candidate.score,
+          maxChunkMinutes: Math.max(
+            task.minChunkMin,
+            Math.min(45, task.remainingMin ?? 45),
+          ),
+          deadlineDate: candidate.deadlineDate,
+        },
+      ];
+    });
+}
+
+export function conciseRecommendationReason(value: string, fallback: string) {
+  const firstSentence = value.split(/[。！？\n]/)[0]?.trim();
+  if (!firstSentence) return fallback;
+  const characters = Array.from(firstSentence);
+  return characters.length > 80
+    ? `${characters.slice(0, 80).join("")}…`
+    : firstSentence;
+}
+
+export async function enhanceRecommendation(
+  client: SupabaseClient,
+  options: {
+    result: RecommendationDecision;
+    snapshot: DecisionSnapshot;
+    profile: AiProfile;
+    runtime: AiRuntime;
+    energy?: "low" | "normal" | "high" | null;
+    provider?: AIProvider;
+    now?: Date;
+  },
+): Promise<{ result: RecommendationDecision; ai: AiMetadata }> {
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider)
+    return {
+      result: options.result,
+      ai: disabledMetadata(
+        options.runtime.enabled
+          ? "AI 服務尚未完成設定，使用本地推薦。"
+          : "AI 功能目前關閉，使用本地推薦。",
+      ),
+    };
+  if (!options.profile.aiConsent)
+    return {
+      result: options.result,
+      ai: disabledMetadata("尚未同意使用 AI，使用本地推薦。"),
+    };
+
+  const candidates = recommendationCandidates(options.snapshot, options.result);
+  if (candidates.length === 0)
+    return {
+      result: options.result,
+      ai: disabledMetadata("沒有可供 AI 選擇的合格候選，使用本地推薦。"),
+    };
+
+  const now = options.now ?? new Date();
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "recommend",
+      promptVersion: promptVersions.recommend,
+      localDate,
+    });
+    const result = await provider.recommend({
+      now: now.toISOString(),
+      timezone: options.profile.timezone,
+      device: options.snapshot.device,
+      availableMinutes: options.result.capacity.availableMinutes,
+      energy: options.energy ?? null,
+      candidates,
+    });
+    const allowedIds = new Set(candidates.map((candidate) => candidate.taskId));
+    if (!allowedIds.has(result.data.taskId))
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    if (
+      options.result.capacity.availableMinutes != null &&
+      result.data.suggestedMinutes > options.result.capacity.availableMinutes
+    )
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+
+    return {
+      result: {
+        ...options.result,
+        recommendation: {
+          ...options.result.recommendation,
+          taskId: result.data.taskId,
+          nextAction: result.data.nextAction,
+          suggestedMinutes: result.data.suggestedMinutes,
+          completionCriteria: result.data.completionCriteria,
+          reason: conciseRecommendationReason(
+            result.data.reason,
+            options.result.recommendation.reason,
+          ),
+          nudge: result.data.nudge,
+          source: "ai",
+          assumptions: [
+            options.result.capacity.assumption,
+            "AI 只從本地規則已認定的合格候選中選擇，風險等級仍由本地引擎計算。",
+          ],
+          microActions: result.data.microActions,
+        },
+      },
+      ai: usedMetadata({
+        model: result.model,
+        promptVersion: result.promptVersion,
+        latencyMs: result.latencyMs,
+        usage: result.usage,
+      }),
+    };
+  } catch (error) {
+    const reason = safeFallbackReason(error);
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: reason,
+      });
+    }
+    return {
+      result: options.result,
+      ai: failedMetadata({
+        model: options.runtime.model,
+        promptVersion: promptVersions.recommend,
+        latencyMs: error instanceof AiProviderError ? error.latencyMs : 0,
+        usage: error instanceof AiProviderError ? error.usage : null,
+        reason,
+      }),
+    };
+  }
+}
+
+export function deterministicMicroActions(task: {
+  id: string;
+  title: string;
+}): MicroActionSet {
+  const ai = disabledMetadata("AI 功能關閉或未同意，使用本地步驟。");
+  const microActions = [
+    {
+      text: `打開「${task.title}」並找到現在要處理的位置`,
+      estimatedMinutes: 1,
+      completionCriteria: "文件、頁面或材料已打開，並找到下一個要處理的位置。",
+    },
+    {
+      text: "寫下這一個小步驟要完成的第一個具體動作",
+      estimatedMinutes: 3,
+      completionCriteria: "已留下至少一個可立即執行、可核對的具體動作。",
+    },
+    {
+      text: "完成這個小動作並保存目前結果",
+      estimatedMinutes: 5,
+      completionCriteria: "結果已保存，或已明確記錄下一步需要甚麼。",
+    },
+  ];
+  return {
+    taskId: task.id,
+    generatedBy: "deterministic",
+    nextAction: microActions[0].text,
+    suggestedMinutes: microActions[0].estimatedMinutes,
+    completionCriteria: microActions[0].completionCriteria,
+    microActions,
+    ai,
+  };
+}
+
+const localNudges = [
+  "你唔係做唔切，你係一路扮睇唔到。",
+  "再滑手機，件事就會喺度笑你。",
+  "藉口講夠未？做完先准扮忙。",
+  "你以為避開咗，其實只係將痛苦延期兼加價。",
+  "喂，手機冇欠你，份工作先會炒你。",
+  "唔做都得，後果會準時嚟搵你。",
+  "你同拖延症咁齊心，件事真係多謝你。",
+  "你避得過個任務，避唔過個死線。",
+];
+
+function localNudge(seed: string) {
+  let value = 0;
+  for (const character of seed)
+    value = (value * 31 + character.charCodeAt(0)) | 0;
+  return localNudges[Math.abs(value) % localNudges.length];
+}
+
+function acceptableNudge(value: string) {
+  return !/(乞兒|下世|去死|死啦|自殺|輟學|退學|殘廢|智障|弱智|白痴|廢柴)/i.test(
+    value,
+  );
+}
+
+export async function generateNudge(
+  client: SupabaseClient,
+  options: {
+    input: NudgeInput;
+    profile: AiProfile;
+    runtime: AiRuntime;
+    provider?: AIProvider;
+    now?: Date;
+  },
+): Promise<{ nudge: string; ai: AiMetadata }> {
+  const fallback = localNudge(options.input.variationSeed);
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider)
+    return {
+      nudge: fallback,
+      ai: disabledMetadata(
+        options.runtime.enabled
+          ? "AI 服務尚未完成設定，使用本地毒舌提醒。"
+          : "AI 功能目前關閉，使用本地毒舌提醒。",
+      ),
+    };
+  if (!options.profile.aiConsent)
+    return {
+      nudge: fallback,
+      ai: disabledMetadata("尚未同意使用 AI，使用本地毒舌提醒。"),
+    };
+
+  const now = options.now ?? new Date();
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "nudge",
+      promptVersion: promptVersions.nudge,
+      localDate,
+    });
+    const result = await provider.nudge(options.input);
+    if (
+      !acceptableNudge(result.data.nudge) ||
+      result.data.nudge === options.input.previousNudge
+    )
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+    return {
+      nudge: result.data.nudge,
+      ai: usedMetadata({
+        model: result.model,
+        promptVersion: result.promptVersion,
+        latencyMs: result.latencyMs,
+        usage: result.usage,
+      }),
+    };
+  } catch (error) {
+    const reason = safeFallbackReason(error);
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: reason,
+      });
+    }
+    return {
+      nudge: fallback,
+      ai: failedMetadata({
+        model: options.runtime.model,
+        promptVersion: promptVersions.nudge,
+        latencyMs: error instanceof AiProviderError ? error.latencyMs : 0,
+        usage: error instanceof AiProviderError ? error.usage : null,
+        reason,
+      }),
+    };
+  }
+}
+
+export async function generateMicroActions(
+  client: SupabaseClient,
+  options: {
+    task: {
+      id: string;
+      title: string;
+      category: string | null;
+      remainingMin: number | null;
+      risk: DecomposeInput["risk"];
+    };
+    profile: AiProfile;
+    runtime: AiRuntime;
+    device: Device;
+    availableMinutes: number | null;
+    energy?: "low" | "normal" | "high" | null;
+    provider?: AIProvider;
+    now?: Date;
+  },
+): Promise<MicroActionSet> {
+  const fallback = deterministicMicroActions(options.task);
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider) return fallback;
+  if (!options.profile.aiConsent)
+    return {
+      ...fallback,
+      ai: disabledMetadata("尚未同意使用 AI，使用本地步驟。"),
+    };
+
+  const now = options.now ?? new Date();
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "decompose",
+      promptVersion: promptVersions.decompose,
+      localDate,
+    });
+    const result = await provider.decompose({
+      taskId: options.task.id,
+      title: options.task.title,
+      category: options.task.category,
+      remainingMinutes: options.task.remainingMin,
+      risk: options.task.risk,
+      availableMinutes: options.availableMinutes,
+      device: options.device,
+      energy: options.energy ?? null,
+    });
+    if (result.data.taskId !== options.task.id)
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+    return {
+      taskId: options.task.id,
+      generatedBy: "ai",
+      nextAction: result.data.nextAction,
+      suggestedMinutes: result.data.suggestedMinutes,
+      completionCriteria: result.data.completionCriteria,
+      microActions: result.data.microActions,
+      ai: usedMetadata({
+        model: result.model,
+        promptVersion: result.promptVersion,
+        latencyMs: result.latencyMs,
+        usage: result.usage,
+      }),
+    };
+  } catch (error) {
+    const reason = safeFallbackReason(error);
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: reason,
+      });
+    }
+    return {
+      ...fallback,
+      ai: failedMetadata({
+        model: options.runtime.model,
+        promptVersion: promptVersions.decompose,
+        latencyMs: error instanceof AiProviderError ? error.latencyMs : 0,
+        usage: error instanceof AiProviderError ? error.usage : null,
+        reason,
+      }),
+    };
+  }
+}

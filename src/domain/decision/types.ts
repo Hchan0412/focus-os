@@ -68,6 +68,8 @@ export type DecisionSnapshot = {
   profile: {
     defaultDailyWorkMinutes: number | null;
     capacityBuffer: number;
+    aiConsent: boolean;
+    aiAvailable: boolean;
   };
 };
 
@@ -124,12 +126,14 @@ export type Recommendation = {
   suggestedMinutes: number;
   completionCriteria: string;
   reason: string;
+  nudge: string;
   riskLevel: RiskLevel;
-  source: "deterministic";
+  source: "deterministic" | "ai";
   assumptions: string[];
   microActions: Array<{
     text: string;
     estimatedMinutes: number;
+    completionCriteria: string;
   }>;
 };
 

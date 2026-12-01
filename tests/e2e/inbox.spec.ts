@@ -21,9 +21,12 @@ test("DEV-006 captures on focus, persists, classifies and confirms in inbox", as
   const startedAt = Date.now();
   await page.getByLabel("快速記錄一句話").fill(rawText);
   await page.getByRole("button", { name: "記下" }).click();
-  await expect(page.getByText("已記下，稍後可在收件匣整理。")).toBeVisible();
+  await expect(page.locator(".quick-capture-draft")).toBeVisible();
+  await expect(
+    page.getByText(/AI 已填好草稿|已用本地規則填好草稿/),
+  ).toBeVisible();
   expect(Date.now() - startedAt).toBeLessThan(15_000);
-  await page.getByRole("link", { name: "前往收件匣" }).click();
+  await page.getByRole("link", { name: "前往收件匣調整" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByLabel("快速記錄一句話")).toHaveCount(0);
 
@@ -55,7 +58,9 @@ test("DEV-006 captures on focus, persists, classifies and confirms in inbox", as
   ).toBeVisible();
 
   const taskResponse = await page.evaluate(async () => {
-    const response = await fetch("/api/v1/tasks?status=inbox&limit=100");
+    const response = await fetch(
+      "/api/v1/tasks?status=ready&commitment=personal&limit=100",
+    );
     return {
       status: response.status,
       body: await response.json(),

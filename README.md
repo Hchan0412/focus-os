@@ -1,6 +1,6 @@
 # FOCUS OS
 
-目前已提供響應式專注首頁、個人登入、快速收件匣、任務管理及手動工作容量。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
+目前已提供響應式專注首頁、個人登入、快速收件匣、一句話自動 AI／本地解析、任務管理、手動工作容量，以及完成任務或結束專注時保存進度。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
 
 ## 本機開發
 
@@ -33,10 +33,12 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | `GET /api/v1/inbox` | 分頁、狀態及分類篩選 |
 | `POST /api/v1/inbox` | 原子保存原文與冪等回執 |
 | `PATCH /api/v1/inbox/:id` | 版本化更新工作、邀請、靈感或待整理分類 |
+| `POST /api/v1/inbox/:id/parse` | 產生並保存可修改草稿；AI 失敗時保留原文並使用本地解析 |
 | `POST /api/v1/inbox/:id/confirm` | 原子建立任務並把原文標記為已確認 |
 | `GET /api/v1/tasks` | 分頁、文字、狀態、承諾及封存篩選 |
 | `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
+| `POST /api/v1/tasks/:id/focus-outcome` | 完成任務，或保存未完成專注的進度文字 |
 | `GET/PUT/DELETE /api/v1/availability/:localDate` | 讀取、版本化儲存或清除每日容量、可用時段及手動忙碌區間 |
 | `GET/PATCH /api/v1/settings` | 讀取及版本化更新個人設定 |
 | `POST /api/v1/assessments/refresh` | 以目前任務、依賴、容量與裝置重新建立或重用當日評估 |
@@ -102,7 +104,37 @@ DEV-011 以 `(user_id, local_date)` 唯一鍵共用每日評估。相同快照�
 pnpm test:decision
 ```
 
-桌面及手機操作畫面保存在 [`docs/acceptance/dev-011/`](docs/acceptance/dev-011/)。Google Calendar 正式同步、AI 決策與工作 session 仍分別屬 DEV-012 之後及 DEV-018，本節點只使用手動容量與本地規則。
+桌面及手機操作畫面保存在 [`docs/acceptance/dev-011/`](docs/acceptance/dev-011/)。Google Calendar 正式同步與工作 session 仍分別屬 DEV-018 及後續節點。
+
+## DEV-012–014 AI 服務、快速草稿與專注結果
+
+AI 預設關閉。使用者需在 `/settings` 明確同意後，系統才會把必要的工作摘要送至 DeepSeek；候選清單、期限風險及帳戶權限仍由本地程式決定。任何超時、限流、空白、非法 JSON、未知任務 ID、超出目前容量或格式不合規的回應，都會回到既有的 deterministic 推薦與本地微型步驟。
+
+`/focus` 的一句話快速記錄會在保存原文後立即解析，自動填好任務類別、承諾、估時、實際日期及真實期限。使用者核對摘要後只按一次「建立這個任務」即可，不必另開任務表；AI 失敗時仍會用本地解析產生同一張可確認卡片。
+
+`/inbox` 的「整理成草稿」會把原文轉成可修改的標題、說明、類別、承諾、估時及日期。相對日期會顯示實際日期供確認；「下星期五交報告」可存為真實期限草稿，只有「下星期五」則存成獨立建議目標日期。解析失敗不會丟失原文。
+
+`/focus` 不再顯示任務分段建議。任務名稱下方會顯示一句根據期限風險、剩餘候選與容量生成的毒舌廣東話提醒，旁邊的「換句鬧我」會要求 AI 重新生成；AI 不可用時改用不同的本地句子。建議原因則保持為一句短句。任務卡提供「完成任務」與「結束專注」；選擇結束但未完成時，必須輸入本次進度，系統會在資料庫交易中保存筆記而不改動任務狀態。選擇完成則把任務標記為 completed，並把剩餘工時設為 0。
+
+伺服器設定：
+
+```dotenv
+AI_ENABLED=false
+DEEPSEEK_API_KEY=
+DEEPSEEK_MODEL=deepseek-flash
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+AI_TIMEOUT_MS=8000
+AI_DAILY_TOKEN_LIMIT=50000
+AI_RATE_LIMIT_PER_MINUTE=6
+```
+
+套用 migration 後可執行：
+
+```sh
+pnpm test:ai
+```
+
+桌面及手機的草稿與本地備援畫面保存在 [`docs/acceptance/dev-012-014/`](docs/acceptance/dev-012-014/)。
 
 ## DEV-004 Google Calendar PoC
 

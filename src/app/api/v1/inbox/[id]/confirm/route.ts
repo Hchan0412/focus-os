@@ -14,6 +14,7 @@ import { apiError, apiSuccess } from "@/lib/api/response";
 import { apiUser } from "@/server/auth/api";
 import {
   callMutation,
+  databaseProblem,
   requireSuccessfulMutation,
 } from "@/server/repositories/mutations";
 import { inboxDto, taskDto } from "@/server/repositories/rows";
@@ -36,11 +37,23 @@ export async function POST(request: NextRequest, context: ConfirmRouteContext) {
     const inboxId = parseInput(resourceId, (await context.params).id);
     const input = parseInput(inboxConfirm, await jsonBody(request));
     const key = parseInput(mutationId, idempotencyKeyHeader(request));
+    const profile = await authenticated.client
+      .from("profiles")
+      .select("timezone")
+      .single();
+    if (profile.error) throw databaseProblem(profile.error);
     const task = {
       title: input.title,
-      status: "inbox",
-      commitment: "unaccepted",
-      deadline_kind: "none",
+      description: input.description,
+      category: input.category,
+      status: input.commitment === "personal" ? "ready" : "inbox",
+      commitment: input.commitment,
+      deadline_kind: input.deadlineKind,
+      deadline_at: null,
+      deadline_local_date: input.deadlineLocalDate,
+      deadline_timezone:
+        input.deadlineKind === "none" ? null : profile.data.timezone,
+      target_date: input.targetDate,
       original_estimate_min: input.originalEstimateMin,
       adjusted_estimate_min:
         input.originalEstimateMin == null

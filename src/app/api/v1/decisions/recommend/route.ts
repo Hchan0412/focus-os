@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
       device: input.context.device,
       timezone: profile.data.timezone,
       availableMinutes: input.context.availableMinutes,
+      energy: input.context.energy,
       idempotencyKey: key,
       expectedSnapshot: input.expectedSnapshot,
     });

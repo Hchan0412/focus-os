@@ -1,4 +1,8 @@
-import { InboxWorkspace } from "@/features/inbox/inbox-workspace";
+import { parsedInboxDraft } from "@/contracts/ai";
+import {
+  type InboxItemView,
+  InboxWorkspace,
+} from "@/features/inbox/inbox-workspace";
 import { requireOwner } from "@/server/auth/session";
 import { inboxDto } from "@/server/repositories/rows";
 
@@ -10,7 +14,14 @@ export default async function Inbox() {
     .order("created_at", { ascending: false })
     .limit(50);
 
-  const items = (data ?? []).map(inboxDto);
+  const items: InboxItemView[] = (data ?? []).map((row) => {
+    const item = inboxDto(row);
+    const parsed = parsedInboxDraft.safeParse(item.parsedDraft);
+    return {
+      ...item,
+      parsedDraft: parsed.success ? parsed.data : null,
+    };
+  });
   const initialLoadError = error
     ? "暫時無法讀取已保存的收件匣。你仍可輸入原文，系統會保留失敗時的文字。"
     : undefined;

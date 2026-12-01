@@ -74,6 +74,8 @@ function snapshot(
     profile: {
       defaultDailyWorkMinutes: null,
       capacityBuffer: 0.2,
+      aiConsent: false,
+      aiAvailable: false,
     },
   };
 }
@@ -107,6 +109,9 @@ describe("DEV-009 eligibility", () => {
     const result = decide(input);
 
     expect(result.kind).toBe("no_action");
+    if (result.kind !== "no_action")
+      throw new Error("blocked fixture should return no_action");
+    expect(result.reason).toContain("尚未確認承諾");
     expect(
       result.candidates.find((candidate) => candidate.taskId === blocked.id)
         ?.eligibilityReasons,

@@ -97,6 +97,7 @@ function assessmentArguments({
         suggestedMinutes: 30,
         completionCriteria: "第一題已保存",
         reason: "期限較近",
+        nudge: "喂，期限就到，快啲做第一題啦！",
         riskLevel: "high",
         source: "deterministic",
         assumptions: [],

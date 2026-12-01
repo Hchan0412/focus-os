@@ -225,9 +225,35 @@ export const inboxConfirm = z
   .object({
     expectedVersion,
     title: z.string().trim().min(1).max(200),
+    description: nullableText(10_000),
+    category: nullableText(80),
+    commitment: z.enum(["unaccepted", "personal"]).default("unaccepted"),
+    deadlineKind: z.enum(deadlineKinds).default("none"),
+    deadlineLocalDate: isoDate.nullable().optional(),
+    targetDate: isoDate.nullable().optional(),
     originalEstimateMin: z.number().int().min(1).max(1_440).nullable(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.deadlineKind === "none" && value.deadlineLocalDate != null)
+      context.addIssue({
+        code: "custom",
+        path: ["deadlineKind"],
+        message: "沒有真實期限時不可留下期限日期",
+      });
+    if (value.deadlineKind !== "none" && value.deadlineLocalDate == null)
+      context.addIssue({
+        code: "custom",
+        path: ["deadlineLocalDate"],
+        message: "真實期限草稿需要日期",
+      });
+    if (value.deadlineLocalDate && value.targetDate)
+      context.addIssue({
+        code: "custom",
+        path: ["targetDate"],
+        message: "真實期限與建議目標日期必須分開確認",
+      });
+  });
 
 export const availabilityWindow = z
   .object({
