@@ -805,22 +805,12 @@ export async function enhanceRecommendation(
       now: now.toISOString(),
       timezone: options.profile.timezone,
       device: options.snapshot.device,
-      availableMinutes: options.result.capacity.availableMinutes,
+      availableMinutes: null,
       energy: options.energy ?? null,
       candidates,
     });
     const allowedIds = new Set(candidates.map((candidate) => candidate.taskId));
     if (!allowedIds.has(result.data.taskId))
-      throw new AiProviderError(
-        "invalid_output",
-        false,
-        result.latencyMs,
-        result.usage,
-      );
-    if (
-      options.result.capacity.availableMinutes != null &&
-      result.data.suggestedMinutes > options.result.capacity.availableMinutes
-    )
       throw new AiProviderError(
         "invalid_output",
         false,

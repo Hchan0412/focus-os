@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PwaRuntime } from "@/features/pwa/pwa-runtime";
 import { DataControls } from "@/features/settings/data-controls";
 import { SignOutButton } from "@/features/settings/sign-out-button";
@@ -34,7 +33,7 @@ export default async function Settings({
     calendar === "connected"
       ? "Google Calendar 已連接。請選擇一個或多個同步來源。"
       : calendar === "authorization_denied"
-        ? "Google 授權未完成或已失效；手動容量仍可使用。"
+        ? "Google 授權未完成或已失效；目前按未列入日曆的時間估算。"
         : calendar === "configuration_required"
           ? "Google Calendar 伺服器設定未完成。"
           : calendar === "oauth_failed" || calendar === "invalid_callback"
@@ -71,7 +70,9 @@ export default async function Settings({
         ) : (
           <section id="google-calendar" className="google-calendar-settings">
             <h2>Google Calendar</h2>
-            <p role="alert">日曆狀態暫時無法讀取；手動容量仍可使用。</p>
+            <p role="alert">
+              日曆狀態暫時無法讀取；目前按未列入日曆的時間估算。
+            </p>
           </section>
         )}
         {calendarMessage ? (
@@ -82,15 +83,6 @@ export default async function Settings({
             {calendarMessage}
           </p>
         ) : null}
-        <div className="settings-capacity-link">
-          <div>
-            <h2>輸入工作容量</h2>
-            <p>設定每日分鐘、可用時段及手動忙碌區間；不需要日曆授權。</p>
-          </div>
-          <Link className="primary-link" href="/capacity">
-            開啟容量頁
-          </Link>
-        </div>
         <PwaRuntime userId={user.id} placement="settings" />
         <DataControls />
         <SignOutButton />

@@ -76,7 +76,8 @@ export function AiSettings({
         <p className="eyebrow">資料分享與備援</p>
         <h2 id="ai-settings-title">AI 協助</h2>
         <p>
-          開啟後，FOCUS OS 只會把必要的工作標題、期限風險、容量及候選摘要傳送給
+          開啟後，FOCUS OS
+          只會把必要的工作標題、期限風險、目前空檔及候選摘要傳送給
           DeepSeek；不會傳送帳戶憑證或 Google Calendar 行程原文。
         </p>
         <p className="ai-capability">

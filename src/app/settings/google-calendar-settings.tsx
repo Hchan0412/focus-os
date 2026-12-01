@@ -143,7 +143,7 @@ export function GoogleCalendarSettings({
       setMessage(
         selectedIds.length > 0
           ? `已選擇 ${selectedIds.length} 個日曆；只會讀取忙碌起迄。`
-          : "已清除日曆來源；推薦會繼續使用手動容量。",
+          : "已清除日曆來源；推薦會按未列入日曆的時間估算。",
       );
     } catch (saveError) {
       setError(true);
@@ -265,7 +265,7 @@ export function GoogleCalendarSettings({
           <span>
             伺服器需要 `GOOGLE_CALENDAR_SYNC_ENABLED=true`、Google Web OAuth
             client 及 32-byte
-            `GOOGLE_TOKEN_ENCRYPTION_KEY`。手動容量與核心推薦仍可正常使用。
+            `GOOGLE_TOKEN_ENCRYPTION_KEY`。核心推薦仍會按未列入日曆的時間估算。
           </span>
         </div>
       ) : null}

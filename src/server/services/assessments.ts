@@ -4,10 +4,10 @@ import { type AiMetadata, aiMetadata } from "@/contracts/ai";
 import type { AssessmentRefresh } from "@/contracts/assessment";
 import type { Device } from "@/contracts/domain";
 import {
+  calendarDerivedCapacity,
+  calendarRuntimeAvailability,
   formatDateInTimeZone,
   localDateTimeToIso,
-  netWindowMinutes,
-  type TimedInterval,
 } from "@/domain/availability";
 import { decide } from "@/domain/decision/engine";
 import type {
@@ -53,6 +53,7 @@ export type AssessmentEnvelope = {
   createdDecision: boolean;
   ai: AiMetadata;
   calendar: NonNullable<DecisionSnapshot["calendar"]>;
+  availability: NonNullable<DecisionSnapshot["runtimeAvailability"]>;
   assessment: {
     id: string;
     localDate: string;
@@ -73,7 +74,6 @@ type AssessmentOptions = {
   trigger: AssessmentRefresh["trigger"];
   device: Device;
   timezone: string;
-  availableMinutes?: number | null;
   energy?: "low" | "normal" | "high" | null;
   idempotencyKey?: string;
   expectedSnapshot?: string;
@@ -100,128 +100,39 @@ function dateRange(startsAt: string, endsAt: string) {
   return dates;
 }
 
-function interval(value: unknown): TimedInterval | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  if (
-    typeof record.startsAt !== "string" ||
-    typeof record.endsAt !== "string" ||
-    Date.parse(record.endsAt) <= Date.parse(record.startsAt)
-  )
-    return null;
-  return { startsAt: record.startsAt, endsAt: record.endsAt };
-}
-
-function intervals(value: unknown) {
-  return Array.isArray(value)
-    ? value.flatMap((entry) => {
-        const parsed = interval(entry);
-        return parsed ? [parsed] : [];
-      })
-    : [];
-}
-
-function capacityFromRow(
-  row: DatabaseRow | undefined,
+function capacityFromCalendar(
   localDate: string,
   timezone: string,
   now: Date,
-  defaultDailyWorkMinutes: number | null,
-  availableMinutesOverride: number | null | undefined,
-  calendarBusyIntervals: readonly TimedInterval[],
+  calendarBusyIntervals: Parameters<
+    typeof calendarDerivedCapacity
+  >[0]["busyIntervals"],
   calendarState: string | undefined,
+  calendarConnected: boolean,
 ): CapacityDay {
-  if (!row) {
-    if (availableMinutesOverride != null)
-      return {
-        localDate,
-        effectiveMinutes: availableMinutesOverride,
-        plannedMinutes: availableMinutesOverride,
-        source: "context",
-        confidence: "estimated",
-        calendarState,
-      };
-    if (defaultDailyWorkMinutes != null)
-      return {
-        localDate,
-        effectiveMinutes: defaultDailyWorkMinutes,
-        plannedMinutes: defaultDailyWorkMinutes,
-        source: "profile",
-        confidence: "estimated",
-        calendarState,
-      };
-    return {
-      localDate,
-      effectiveMinutes: null,
-      plannedMinutes: null,
-      source: "manual",
-      confidence: "unknown",
-      calendarState,
-    };
-  }
-
-  const plannedMinutes =
-    typeof row.planned_minutes === "number" ? row.planned_minutes : null;
-  const rawWindows = intervals(row.available_windows);
-  const today = formatDateInTimeZone(now, timezone) === localDate;
-  const windows = today
-    ? rawWindows
-        .map((window) => ({
-          startsAt: new Date(
-            Math.max(Date.parse(window.startsAt), now.getTime()),
-          ).toISOString(),
-          endsAt: window.endsAt,
-        }))
-        .filter(
-          (window) => Date.parse(window.endsAt) > Date.parse(window.startsAt),
-        )
-    : rawWindows;
-  const busy = [
-    ...intervals(row.manual_busy_intervals),
-    ...calendarBusyIntervals,
-  ];
-  const windowMinutes =
-    rawWindows.length > 0 ? netWindowMinutes(windows, busy) : null;
-  const windowCapacity =
-    windowMinutes == null
-      ? null
-      : plannedMinutes == null
-        ? windowMinutes
-        : Math.min(windowMinutes, plannedMinutes);
-  const effectiveMinutes =
-    availableMinutesOverride != null
-      ? availableMinutesOverride
-      : windowCapacity != null
-        ? windowCapacity
-        : plannedMinutes;
+  const derived = calendarDerivedCapacity({
+    localDate,
+    timezone,
+    now,
+    busyIntervals: calendarBusyIntervals,
+  });
   return {
     localDate,
-    effectiveMinutes,
-    plannedMinutes,
-    source:
-      availableMinutesOverride != null
-        ? "context"
-        : row.source === "calendar" || row.source === "history"
-          ? row.source
-          : calendarBusyIntervals.length > 0 && windowCapacity != null
-            ? "calendar"
-            : "manual",
-    confidence:
-      availableMinutesOverride != null
-        ? "estimated"
-        : calendarState === "incomplete" ||
-            calendarState === "stale" ||
-            calendarState === "reauthorization_required"
-          ? "estimated"
-          : row.confidence === "confirmed" || row.confidence === "estimated"
-            ? row.confidence
-            : "unknown",
+    effectiveMinutes: derived.effectiveMinutes,
+    plannedMinutes: null,
+    source: calendarConnected ? "calendar" : "open_day",
+    confidence: "estimated",
     calendarState,
+    freeWindows: derived.freeWindows,
   };
 }
 
 function stableSnapshot(snapshot: DecisionSnapshot) {
-  const { now: _now, ...stable } = snapshot;
+  const {
+    now: _now,
+    runtimeAvailability: _runtimeAvailability,
+    ...stable
+  } = snapshot;
   return {
     ...stable,
     tasks: [...snapshot.tasks].sort((left, right) =>
@@ -249,7 +160,6 @@ export async function buildDecisionSnapshot(
   options: {
     device: Device;
     timezone: string;
-    availableMinutes?: number | null;
     now?: Date;
   },
 ) {
@@ -259,41 +169,27 @@ export async function buildDecisionSnapshot(
   const horizonEndIso =
     localDateTimeToIso(horizonEnd, "00:00", options.timezone) ??
     new Date(now.getTime() + maximumHorizonDays * 86_400_000).toISOString();
-  const [
-    profileResult,
-    taskResult,
-    dependencyResult,
-    availabilityResult,
-    calendarData,
-  ] = await Promise.all([
-    client.from("profiles").select("*").single(),
-    client
-      .from("tasks")
-      .select("*")
-      .is("archived_at", null)
-      .order("created_at", { ascending: true })
-      .limit(500),
-    client
-      .from("task_dependencies")
-      .select("task_id, depends_on_task_id")
-      .order("created_at", { ascending: true })
-      .limit(2_000),
-    client
-      .from("availability_days")
-      .select("*")
-      .gte("local_date", localDate)
-      .lte("local_date", horizonEnd)
-      .order("local_date", { ascending: true }),
-    calendarSnapshotData(client, {
-      now,
-      coverageEnd: horizonEndIso,
-    }),
-  ]);
+  const [profileResult, taskResult, dependencyResult, calendarData] =
+    await Promise.all([
+      client.from("profiles").select("*").single(),
+      client
+        .from("tasks")
+        .select("*")
+        .is("archived_at", null)
+        .order("created_at", { ascending: true })
+        .limit(500),
+      client
+        .from("task_dependencies")
+        .select("task_id, depends_on_task_id")
+        .order("created_at", { ascending: true })
+        .limit(2_000),
+      calendarSnapshotData(client, {
+        now,
+        coverageEnd: horizonEndIso,
+      }),
+    ]);
   const error =
-    profileResult.error ||
-    taskResult.error ||
-    dependencyResult.error ||
-    availabilityResult.error;
+    profileResult.error || taskResult.error || dependencyResult.error;
   if (error) throw error;
 
   const profile = profileDto(profileResult.data);
@@ -306,23 +202,21 @@ export async function buildDecisionSnapshot(
       dependsOnTaskId: row.depends_on_task_id,
     }),
   );
-  const availabilityByDate = new Map(
-    (availabilityResult.data ?? []).map((row) => [row.local_date, row]),
-  );
   const capacityDays = dateRange(localDate, horizonEnd).map((date) =>
-    capacityFromRow(
-      availabilityByDate.get(date),
+    capacityFromCalendar(
       date,
       options.timezone,
       now,
-      profile.defaultDailyWorkMinutes,
-      date === localDate ? options.availableMinutes : undefined,
       calendarData.busyIntervals,
-      calendarData.status.selectedSourceCount > 0
-        ? calendarData.status.state
-        : undefined,
+      calendarData.status.state,
+      calendarData.status.selectedSourceCount > 0,
     ),
   );
+  const runtimeAvailability = calendarRuntimeAvailability({
+    timezone: options.timezone,
+    now,
+    busyIntervals: calendarData.busyIntervals,
+  });
   return {
     schemaVersion: 1,
     algorithmVersion,
@@ -333,6 +227,7 @@ export async function buildDecisionSnapshot(
     tasks,
     dependencies,
     capacityDays,
+    runtimeAvailability,
     calendar: {
       state: calendarData.status.state,
       lastSuccessAt: calendarData.status.lastSuccessAt,
@@ -372,12 +267,19 @@ export async function evaluateDailyAssessment(
       now: options.now,
     });
   const snapshot = await buildDecisionSnapshot(client, options);
+  const runtimeAvailability = snapshot.runtimeAvailability;
+  if (!runtimeAvailability)
+    throw new RequestProblem(
+      503,
+      "CALENDAR_AVAILABILITY_UNAVAILABLE",
+      "暫時無法判斷目前日曆空檔",
+    );
   const hash = snapshotHash(snapshot);
   if (options.expectedSnapshot && options.expectedSnapshot !== hash)
     throw new RequestProblem(
       409,
       "SNAPSHOT_CHANGED",
-      "任務或容量已更新，請使用最新推薦",
+      "任務或日曆已更新，請使用最新推薦",
       { latestSnapshotHash: hash },
     );
   const existing = await client
@@ -497,6 +399,7 @@ export async function evaluateDailyAssessment(
     createdDecision: response.createdDecision === true,
     ai: storedResponseAi.success ? storedResponseAi.data : currentAi,
     calendar: snapshot.calendar,
+    availability: runtimeAvailability,
     assessment: {
       id: assessment.id as string,
       localDate: assessment.local_date as string,

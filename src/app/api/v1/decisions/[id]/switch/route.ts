@@ -102,6 +102,10 @@ export async function POST(request: NextRequest, context: SwitchRouteContext) {
         "NO_SWITCH_CANDIDATE",
         "切換候選已不存在，請重新整理",
       );
+    const availableMinutes =
+      snapshot.runtimeAvailability?.state === "available"
+        ? snapshot.runtimeAvailability.availableMinutes
+        : null;
 
     if (!input.confirm)
       return apiSuccess(
@@ -118,13 +122,11 @@ export async function POST(request: NextRequest, context: SwitchRouteContext) {
             riskLevel: proposed.risk,
             deadlineDate: proposed.deadlineDate,
             suggestedMinutes: Math.max(
-              proposedTask.minChunkMin,
+              1,
               Math.min(
                 45,
                 proposedTask.remainingMin ?? 30,
-                current.capacity.availableMinutes ??
-                  proposedTask.remainingMin ??
-                  30,
+                availableMinutes ?? proposedTask.remainingMin ?? 30,
               ),
             ),
           },
@@ -134,14 +136,17 @@ export async function POST(request: NextRequest, context: SwitchRouteContext) {
         { requestId: currentRequestId },
       );
 
+    if (availableMinutes == null)
+      throw new RequestProblem(
+        409,
+        "CALENDAR_BUSY",
+        "日曆顯示目前沒有可工作的空檔",
+        { availability: snapshot.runtimeAvailability },
+      );
     const key = parseInput(mutationId, idempotencyKeyHeader(request));
     const suggestedMinutes = Math.max(
-      proposedTask.minChunkMin,
-      Math.min(
-        45,
-        proposedTask.remainingMin ?? 30,
-        current.capacity.availableMinutes ?? proposedTask.remainingMin ?? 30,
-      ),
+      1,
+      Math.min(45, proposedTask.remainingMin ?? 30, availableMinutes),
     );
     const hash = mutationHash(
       `POST /api/v1/decisions/${decisionId}/switch`,

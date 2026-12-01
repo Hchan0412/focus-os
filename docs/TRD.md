@@ -1,8 +1,8 @@
 # FOCUS OS — Web-first Technical Requirements Document
 
-- Version: 2.1
-- Date: 2026-11-30
-- Status: 開發基準（DEV-004 Google Calendar PoC 已完成；正式整合尚未開始）
+- Version: 2.2
+- Date: 2026-12-02
+- Status: 開發基準（容量政策改為日曆空檔守門，推薦不再要求每日工作分鐘）
 - Audience: Coding Agent / 開發者 / 產品擁有人
 - Suggested repository path: `docs/TRD.md`
 - Language: 繁體中文；程式識別符使用英文
@@ -38,7 +38,7 @@
 | FR-11 | 保存實際工時，修正低估及剩餘工作量。 |
 | FR-12 | 透過 Google Calendar API v3 及 OAuth 2.0 整合主要 Google 日曆，優先以 FreeBusy 只讀取選定日曆的忙碌時段；不新增、修改或刪除行程。 |
 | FR-13 | 跨裝置資料一致，避免重複工時及相互衝突的活躍工作階段。 |
-| FR-14 | 不安排興趣及娛樂時間；不把日曆空白當成工作容量。 |
+| FR-14 | 不安排興趣及娛樂時間；空檔由日曆忙碌區間自動推導，不要求每日申報工作分鐘。日曆空白只表示沒有已知佔用，不代表保證完成指定工作量。 |
 | FR-15 | 先個人使用，保留將來公開的安全架構。 |
 
 ### 1.2 MVP 與非目標
@@ -208,13 +208,15 @@ Success: `{ "data": ..., "requestId": "uuid" }`。Error: `{ "error": { "code": "
 2. 更新估算及風險（即使任務目前受阻，也要列入全局風險）。
 3. 若有活躍 session，預設保留；有風險只提出調整提示，不自動切換。
 4. 檢查工作容量衝突；需要取捨時輸出方案，不把多個一般工作推回使用者選擇。
-5. 過濾不可執行任務：完成/取消/封存、未承諾邀請、受阻、依賴未完成、尚未到 earliest_start、裝置不符、時間不足以執行最小步驟。paused 在主動恢復或 review_at 到達後可重新加入。
+5. 過濾不可執行任務：完成/取消/封存、未承諾邀請、受阻、依賴未完成、尚未到 earliest_start、裝置不符。paused 在主動恢復或 review_at 到達後可重新加入。目前空檔長度不作為任務資格條件。
 6. 以硬限制、可行性風險及評分產生候選名單；AI 只能從合規候選選擇或拆解。
 7. 驗證輸出；失敗用 deterministic fallback；儲存 decision metadata。
 
 ### 6.2 容量與風險（PROVISIONAL）
 
-- 預設展望至少 14 日，延至最晚真實截止日期（初版計算上限 90 日，超出標記未評估）。工作時間不固定；當日可用分鐘由使用者選填。優先使用確認的可用 windows，其次使用每日容量及歷史估計；完全未知時標記 unknown，詢問最少必要資料。
+- 預設展望至少 14 日，延至最晚真實截止日期（初版計算上限 90 日，超出標記未評估）。工作時間不固定；每天以當地日期扣除日曆忙碌區間形成空檔，不再要求使用者選填每日可用分鐘。
+- 推薦排序只使用任務狀態、期限風險、剩餘工時及重要性。現在到下一個行程的長度只用來決定本次建議專注多久，不得令較優先工作變成不合格。剩餘 30 分鐘而工作尚需一小時時，仍推薦該工作並建議先做 30 分鐘。
+- 推薦 snapshot 不包含「現在可用幾分鐘」或 15 分鐘時間桶；頁面在目前行程開始、結束、返回前景或跨日時重新整理執行狀態。相同任務與日曆忙碌區間應保持相同 decision，不因分鐘流逝重複呼叫 AI。
 - 有明確 windows 時，扣除合併後 busy intervals、轉場及已消耗工作時間；避免重複扣減重疊行程。只有每日預算時不可把全日行程時長直接從工作預算扣除；用預算上限與實際可用區間交集，未知區間則標記估計。已確認淨容量不重複扣除。
 - 可用容量預留 20% 緩衝（可設定），不安排休息或娛樂；不以犧牲睡眠取得額外容量。歷史容量建議使用近期有紀錄日的中位數，無紀錄日不當作 0。
 - 用 deadline-first 貪婪模擬，在背景將剩餘分鐘分配到可能工作區間；同一分鐘不可重複分配。尊重 earliest start、依賴、不可中斷區間和真實期限；blocked 的解除時間未知則不聲稱可完成。演算法是啟發式，不可把分配失敗宣稱為數學上絕對不可能。
@@ -235,7 +237,7 @@ Tie-break: risk band -> score descending -> actual deadline ascending (null last
 
 同類型至少 5 個可靠完成樣本後，使用最近最多 20 筆 `actual/original` 中位數；倍率暫限 1.0–3.0，樣本不足用全局或 1.5。排除無有效估算、取消、重疊或未確認計時紀錄。倍率只用於新估算，勿無提示重寫已確認的剩餘工時。
 
-一般建議 session 15–90 分鐘；短任務可低於 15 分鐘。微型行動 1–5 分鐘。AI 建議時間不得超過已知可用區間，亦不得虛構可用時間。若可用時間未知，提供可中斷的短行動並標示假設。計時到點不強制終止，詢問繼續/結束/調整。暫停及離開 App 不算有效工作的預設證據。
+一般建議 session 15–90 分鐘；短任務可低於 15 分鐘。AI 建議時間不得超過目前到下一個行程的實際空檔，亦不得虛構可用時間。建議時間只表示本次推進區間，不代表必須完成整項任務；到下一個行程時由使用者決定結束或繼續。計時到點不強制終止，詢問繼續/結束/調整。暫停及離開 App 不算有效工作的預設證據。
 
 ### 6.5 取捨及切換
 
@@ -350,7 +352,7 @@ Google OAuth 預設只要求：
 - FreeBusy 每次最多查詢 50 個日曆。來源超過 50 個時分批查詢；任何批次失敗都不得把該批來源視為空閒。部分失敗時保留該來源最近一次成功資料，但標記 stale，不得原子覆蓋成不完整快照。
 - `timeMin`、`timeMax` 使用 RFC3339，帶明確 UTC offset；`timeZone` 使用用戶確認的 IANA timezone。伺服器以 UTC 保存瞬間時間，顯示與每日界線依 profile timezone 計算，DST 不得造成重複或遺失時段。
 - FreeBusy 已展開週期性行程；重複實例、跨日行程及全天忙碌時段以回傳的 busy intervals 納入容量計算。FreeBusy 不提供事件是否為全天或事件 identity，因此 `all_day` 保存 `null`，不得根據時長猜測或聲稱知道事件類型。
-- 多日曆及跨來源的重疊或相接忙碌時段先合併後再做容量計算，同一分鐘不得重複扣除。空閒日曆只表示該來源當下沒有 busy interval，不表示使用者有 24 小時工作容量。
+- 多日曆及跨來源的重疊或相接忙碌時段先合併後再做空檔計算，同一分鐘不得重複扣除。日曆沒有 busy interval 時，推薦可把未佔用時間視為開放，但必須標示這是日曆假設，不保證使用者一定完成某個工作量。
 - 同步結果包含 provider、source IDs、coverage、generatedAt、lastSuccessAt、status、confidence 與 errors；決策 snapshot 必須可追溯當次使用的 coverage 及資料新鮮度。
 
 ### 9.4 同步觸發與失敗行為
@@ -359,7 +361,7 @@ Google OAuth 預設只要求：
 - 用戶可在設定手動同步；推薦前按需重新取得最新資料時，必須有短效 cache 與單飛（single-flight）機制，避免每次重整都重複呼叫 Google。
 - 未來可加入伺服器定期同步。Vercel Hobby 的 cron job 最少間隔為每日一次，且可能延遲約 59 分鐘；因此排程只作背景補同步，不能成為「首次開啟」或按需更新的唯一機制。需要更頻繁或較準時的排程時，須先確認方案限制及成本。
 - UI 顯示 `lastSuccessAt`、同步中、stale、coverage incomplete、部分來源失敗及需要重新授權。不得只以色點表示狀態。
-- Google 授權失效、限流、網絡錯誤或 FreeBusy 部分失敗不得阻止收件匣、任務管理、手動容量及本地 deterministic 推薦。推薦必須清楚標示日曆資料未知或 stale，不可把失敗解讀為沒有行程。
+- Google 授權失效、限流、網絡錯誤或 FreeBusy 部分失敗不得阻止收件匣、任務管理及本地 deterministic 推薦。推薦必須清楚標示日曆資料未知或 stale，不可把失敗解讀為沒有行程。
 - 同步到點不強制更換正在進行的工作；資料更新只觸發風險重算及提示，仍遵守 FR-06 與使用者確認邊界。
 
 ### 9.5 Legacy Shortcuts 與未來 provider
@@ -377,7 +379,7 @@ Google OAuth 預設只要求：
 3. 列出至少兩個可選 Google 日曆，由用戶明確選擇來源，再以 FreeBusy 取得至少兩種重疊及週期性行程。
 4. 驗證全天忙碌時段、跨日、DST、重疊合併及部分日曆失敗；不得從 FreeBusy 推測不存在的 event metadata。
 5. 讓 access token 更新流程實際執行一次，並以更新後的 token 再次完成 FreeBusy 查詢。
-6. 撤銷或模擬失效授權，確認得到明確 reauthorization 狀態，而且核心推薦仍可使用手動容量。
+6. 撤銷或模擬失效授權，確認得到明確 reauthorization 狀態，而且核心推薦仍可按未列入日曆的時間使用。
 7. 從 Mac 與 iPhone 的 FOCUS OS 介面讀到同一份伺服器權威結果；Apple Calendar 端加入 Google 帳戶只作裝置顯示驗證。
 
 PoC 全部通過前，不得宣稱 FR-12 已完成，也不得把 Google provider 接成正式預設資料來源。
@@ -424,7 +426,7 @@ GOOGLE_CALENDAR_SYNC_ENABLED=false
 | NFR-06 | 所有私有資料跨帳戶隔離；無秘密在 browser bundle |
 | NFR-07 | 真實裝置 Safari、iPhone PWA、Mac Safari/PWA；iPad 響應式 smoke test |
 | NFR-08 | 重大推薦可追溯 snapshot/version/reason；不需保存敏感 prompt |
-| NFR-09 | Google Calendar 授權、同步或 token refresh 失敗不阻止核心推薦；手動容量持續可用 |
+| NFR-09 | Google Calendar 授權、同步或 token refresh 失敗不阻止核心推薦；失敗時按未列入日曆的時間估算並揭露不確定性 |
 | NFR-10 | 同步狀態可追蹤 lastSuccessAt、coverage、stale 及 reauthorizationRequired；不得把失敗顯示為空閒 |
 
 ## 12. Test specification
@@ -433,8 +435,8 @@ GOOGLE_CALENDAR_SYNC_ENABLED=false
 |---|---|---|
 | T01 | 功課 3 日、付費影片 7 日、朋友劇本 14 日；工時及容量使功課最急 | 功課優先；興趣不能蓋過真實風險 |
 | T02 | 影片工時大，晚做將逾期 | 不只按最近截止排序；保護影片必要 chunk |
-| T03 | 只有 10 分鐘、下一行程即將開始 | 適合的短步驟或 no_action |
-| T04 | 日曆空白但容量未知 | 不視為 24h 可工作，標記不確定 |
+| T03 | 只有 10 分鐘、下一行程即將開始 | 仍推薦最高優先工作，只把本次專注裁短；不急著改推低優先短工作 |
+| T04 | 日曆空白 | 可把未佔用時間視為開放假設，但不保證完成量；不得要求人工填容量 |
 | T05 | blocked/unaccepted/completed/dependency pending | 不進入推薦，但保留適用的全局風險 |
 | T06 | 重新整理及同 snapshot | 不隨機換任務 |
 | T07 | 超時/部分完成 | 詢問更新剩餘工時與調整；不自動換工作 |
@@ -463,11 +465,11 @@ Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas
 | Phase | Deliverables | Gate |
 |---|---|---|
 | 0 Foundation + spike | repo、Next.js/TS/Tailwind、Supabase local、登入框架、responsive shell；Google Calendar API/DeepSeek 最小可行性測試 | lint/typecheck/build 成功；Mac/iPhone 瀏覽器可開；Google OAuth、FreeBusy、token renewal 及 provider 結果有實際紀錄 |
-| 1 Data + inbox | migrations、RLS、CRUD、手動容量、原文快速保存 | 重開資料仍在；兩帳戶隔離；無 AI 亦能新增 |
+| 1 Data + inbox | migrations、RLS、CRUD、日曆空檔、原文快速保存 | 重開資料仍在；兩帳戶隔離；無 AI 亦能新增 |
 | 2 Deterministic brain | eligibility、risk、scoring、daily assessment、Focus recommendation | T01–T06、T20 通過；無 API key 可推薦 |
 | 3 AI layer | provider、Zod、parser、decomposition、target dates、fallback | T09–T11、T18；失敗不丟原文、不寫假資料 |
 | 4 Execution + sync | timer、session transaction、switch/feedback、Realtime | T07、T12、T13、T15、T16 通過 |
-| 5 Calendar + capacity | 通過 PoC 的 GoogleCalendarProvider、加密 token、來源選擇、同步狀態、freshness、tradeoffs、estimation learning | T08、T17、T21、T22 通過；Mac/iPhone 實機驗證；失敗時保留手動容量並報告 FR-12 缺口 |
+| 5 Calendar + availability | 通過 PoC 的 GoogleCalendarProvider、加密 token、來源選擇、同步狀態、freshness、tradeoffs、estimation learning | T08、T17、T21、T22 通過；Mac/iPhone 實機驗證；失敗時仍可推薦並報告 FR-12 缺口 |
 | 6 PWA + hardening | manifest、SW、offline outbox、security/export/delete、deploy | T14、T19、真實裝置、完整 smoke test |
 | 7 Personal beta | 30 天真實使用，紀錄推薦偏差、逾期、工時誤差、切換、操作負擔 | 產出 baseline/改進紀錄；決定是否公開或原生化 |
 

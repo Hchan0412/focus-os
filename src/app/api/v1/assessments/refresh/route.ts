@@ -37,7 +37,6 @@ export async function POST(request: NextRequest) {
       trigger: input.trigger,
       device: input.context.device,
       timezone: profile.data.timezone,
-      availableMinutes: input.context.availableMinutes,
       energy: input.context.energy,
       idempotencyKey: key,
     });

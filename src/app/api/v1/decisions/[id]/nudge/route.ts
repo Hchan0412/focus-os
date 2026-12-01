@@ -93,7 +93,10 @@ export async function POST(request: NextRequest, context: NudgeRouteContext) {
         category: selectedTask.category,
         risk: selectedCandidate.risk,
         remainingMinutes: selectedTask.remainingMin,
-        availableMinutes: current.capacity.availableMinutes,
+        availableMinutes:
+          snapshot.runtimeAvailability?.state === "available"
+            ? snapshot.runtimeAvailability.availableMinutes
+            : (snapshot.runtimeAvailability?.availableMinutes ?? null),
         candidateCount: eligibleCandidates.length,
         nearestDeadline,
         previousNudge: input.previousNudge,

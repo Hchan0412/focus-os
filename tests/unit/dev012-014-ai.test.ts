@@ -91,8 +91,8 @@ function snapshot(tasks: DecisionTask[]): DecisionSnapshot {
         .toISOString()
         .slice(0, 10),
       effectiveMinutes: 60,
-      plannedMinutes: 60,
-      source: "manual" as const,
+      plannedMinutes: null,
+      source: "calendar" as const,
       confidence: "confirmed" as const,
     })),
     profile: {
@@ -623,26 +623,28 @@ describe("DEV-012/014 AI decision validation", () => {
         ),
       ),
     });
-    const capacitySnapshot = {
+    const shortWindowSnapshot = {
       ...input,
       capacityDays: input.capacityDays.map((day) => ({
         ...day,
         effectiveMinutes: 30,
       })),
     };
-    const capacityDecision = decide(capacitySnapshot);
+    const capacityDecision = decide(shortWindowSnapshot);
     if (capacityDecision.kind !== "recommendation")
       throw new Error("fixture should recommend");
     const tooLong = await enhanceRecommendation(fakeClient(), {
       result: capacityDecision,
-      snapshot: capacitySnapshot,
+      snapshot: shortWindowSnapshot,
       profile: { aiConsent: true, timezone: "Asia/Hong_Kong" },
       runtime,
       provider: tooLongProvider,
       now,
     });
-    expect(tooLong.result).toEqual(capacityDecision);
-    expect(tooLong.ai.used).toBe(false);
+    expect(tooLong.ai.used).toBe(true);
+    expect(tooLong.result.kind).toBe("recommendation");
+    if (tooLong.result.kind === "recommendation")
+      expect(tooLong.result.recommendation.suggestedMinutes).toBe(90);
   });
 
   it("uses deterministic recommendation and steps when AI is disabled", async () => {

@@ -134,6 +134,44 @@ export function mergeTimedIntervals(
   }));
 }
 
+export function subtractTimedIntervals(
+  windows: readonly TimedInterval[],
+  busyIntervals: readonly TimedInterval[],
+) {
+  const normalizedWindows = mergeTimedIntervals(windows).map((window) => ({
+    startsAt: Date.parse(window.startsAt),
+    endsAt: Date.parse(window.endsAt),
+  }));
+  const normalizedBusy = mergeTimedIntervals(busyIntervals).map((interval) => ({
+    startsAt: Date.parse(interval.startsAt),
+    endsAt: Date.parse(interval.endsAt),
+  }));
+  const free: TimedInterval[] = [];
+
+  for (const window of normalizedWindows) {
+    let cursor = window.startsAt;
+    for (const busy of normalizedBusy) {
+      if (busy.endsAt <= cursor) continue;
+      if (busy.startsAt >= window.endsAt) break;
+      if (busy.startsAt > cursor)
+        free.push({
+          startsAt: new Date(cursor).toISOString(),
+          endsAt: new Date(
+            Math.min(busy.startsAt, window.endsAt),
+          ).toISOString(),
+        });
+      cursor = Math.max(cursor, busy.endsAt);
+      if (cursor >= window.endsAt) break;
+    }
+    if (cursor < window.endsAt)
+      free.push({
+        startsAt: new Date(cursor).toISOString(),
+        endsAt: new Date(window.endsAt).toISOString(),
+      });
+  }
+  return free;
+}
+
 export function unionMinutes(intervals: readonly TimedInterval[]) {
   return Math.round(
     mergeTimedIntervals(intervals).reduce(
@@ -177,4 +215,157 @@ export function netWindowMinutes(
     0,
     unionMinutes(windows) - overlapMinutes(windows, busyIntervals),
   );
+}
+
+function addLocalDays(localDate: string, days: number) {
+  const [year, month, day] = localDate.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10);
+}
+
+export type CalendarDerivedCapacity = {
+  localDate: string;
+  freeWindows: TimedInterval[];
+  effectiveMinutes: number;
+};
+
+/**
+ * Calendar capacity treats any unblocked part of the local day as open time.
+ * This is the stable projection used for deadline risk, not the current
+ * recommendation window.
+ */
+export function calendarDerivedCapacity(input: {
+  localDate: string;
+  timezone: string;
+  now: Date;
+  busyIntervals: readonly TimedInterval[];
+}): CalendarDerivedCapacity {
+  const today = formatDateInTimeZone(input.now, input.timezone);
+  if (input.localDate < today)
+    return {
+      localDate: input.localDate,
+      freeWindows: [],
+      effectiveMinutes: 0,
+    };
+
+  const dayStart = localDateTimeToIso(input.localDate, "00:00", input.timezone);
+  const dayEnd = localDateTimeToIso(
+    addLocalDays(input.localDate, 1),
+    "00:00",
+    input.timezone,
+  );
+  if (!dayStart || !dayEnd)
+    return {
+      localDate: input.localDate,
+      freeWindows: [],
+      effectiveMinutes: 0,
+    };
+
+  if (Date.parse(dayEnd) <= Date.parse(dayStart))
+    return {
+      localDate: input.localDate,
+      freeWindows: [],
+      effectiveMinutes: 0,
+    };
+
+  const dayWindow = [
+    {
+      startsAt: dayStart,
+      endsAt: dayEnd,
+    },
+  ];
+  const freeWindows = subtractTimedIntervals(dayWindow, input.busyIntervals);
+
+  return {
+    localDate: input.localDate,
+    freeWindows,
+    effectiveMinutes: unionMinutes(freeWindows),
+  };
+}
+
+export type CalendarRuntimeAvailability = {
+  localDate: string;
+  state: "available" | "busy" | "closed";
+  availableMinutes: number;
+  windowEndsAt: string | null;
+  busyUntil: string | null;
+  nextBusyAt: string | null;
+};
+
+/**
+ * Exact current-window guard. This is intentionally separate from the stable
+ * decision snapshot so a shorter gap changes only the session duration.
+ */
+export function calendarRuntimeAvailability(input: {
+  timezone: string;
+  now: Date;
+  busyIntervals: readonly TimedInterval[];
+}): CalendarRuntimeAvailability {
+  const localDate = formatDateInTimeZone(input.now, input.timezone);
+  const dayEnd = localDateTimeToIso(
+    addLocalDays(localDate, 1),
+    "00:00",
+    input.timezone,
+  );
+  if (!dayEnd)
+    return {
+      localDate,
+      state: "closed",
+      availableMinutes: 0,
+      windowEndsAt: null,
+      busyUntil: null,
+      nextBusyAt: null,
+    };
+
+  const now = input.now.getTime();
+  const busy = mergeTimedIntervals(input.busyIntervals);
+  const currentBusy = busy.find(
+    (interval) =>
+      Date.parse(interval.startsAt) <= now && Date.parse(interval.endsAt) > now,
+  );
+  if (currentBusy)
+    return {
+      localDate,
+      state: "busy",
+      availableMinutes: 0,
+      windowEndsAt: null,
+      busyUntil: currentBusy.endsAt,
+      nextBusyAt: currentBusy.startsAt,
+    };
+
+  const nextBusy = busy.find((interval) => Date.parse(interval.startsAt) > now);
+  const windowEndsAt = nextBusy?.startsAt ?? dayEnd;
+  if (Date.parse(windowEndsAt) <= now)
+    return {
+      localDate,
+      state: "closed",
+      availableMinutes: 0,
+      windowEndsAt: null,
+      busyUntil: null,
+      nextBusyAt: nextBusy?.startsAt ?? null,
+    };
+
+  const availableMinutes = Math.max(
+    0,
+    Math.floor((Date.parse(windowEndsAt) - now) / 60_000),
+  );
+  if (availableMinutes === 0)
+    return {
+      localDate,
+      state: "closed",
+      availableMinutes: 0,
+      windowEndsAt: null,
+      busyUntil: null,
+      nextBusyAt: nextBusy?.startsAt ?? null,
+    };
+
+  return {
+    localDate,
+    state: "available",
+    availableMinutes,
+    windowEndsAt,
+    busyUntil: null,
+    nextBusyAt: nextBusy?.startsAt ?? null,
+  };
 }

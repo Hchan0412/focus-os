@@ -29,7 +29,7 @@ export default async function Focus() {
     ]);
   } catch {
     loadError =
-      "暫時無法建立今日評估。已保存的任務與容量不會被刪除，請稍後重新整理。";
+      "暫時無法建立今日評估。已保存的任務不會被刪除，請稍後重新整理。";
   }
 
   return (

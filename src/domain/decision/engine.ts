@@ -22,43 +22,54 @@ function todayCapacity(snapshot: DecisionSnapshot): CapacitySummary {
   const capacity = snapshot.capacityDays.find(
     (day) => day.localDate === snapshot.localDate,
   );
-  if (!capacity || capacity.effectiveMinutes == null)
+  if (!capacity)
     return {
       state: "unknown",
       availableMinutes: null,
-      source: capacity?.source ?? "none",
-      confidence: capacity?.confidence ?? "unknown",
-      calendarState: capacity?.calendarState,
-      assumption:
-        "容量未知；這不代表 0 分鐘，也不代表日曆空白就是 24 小時可工作。",
+      source: "none",
+      confidence: "unknown",
+      assumption: "目前無法建立今日可用時間。",
     };
-  if (capacity.effectiveMinutes === 0)
+  const availableMinutes = capacity.effectiveMinutes;
+  if (availableMinutes == null)
+    return {
+      state: "unknown",
+      availableMinutes: null,
+      source: capacity.source,
+      confidence: capacity.confidence,
+      calendarState: capacity.calendarState,
+      assumption: "目前無法判斷可用時間；不會把未知時間當成 0 分鐘。",
+    };
+  if (availableMinutes === 0)
     return {
       state: "zero",
       availableMinutes: 0,
       source: capacity.source,
       confidence: capacity.confidence,
       calendarState: capacity.calendarState,
-      assumption: "使用者明確表示今天沒有可工作容量。",
+      assumption:
+        capacity.source === "calendar"
+          ? "日曆顯示今天已沒有空檔。"
+          : "今天沒有可工作的空檔。",
     };
   const calendarCaveat =
     capacity.calendarState === "incomplete"
-      ? " 部分日曆同步失敗，容量可能仍被高估。"
+      ? " 部分日曆同步失敗，可用空檔可能仍被高估。"
       : capacity.calendarState === "stale"
-        ? " 日曆資料已過期，容量為估計值。"
+        ? " 日曆資料已過期，可用空檔為估計值。"
         : capacity.calendarState === "reauthorization_required"
-          ? " Google 授權已失效，已改用手動容量。"
+          ? " Google 授權已失效，目前按日曆以外時間估算。"
           : "";
   return {
     state: "known",
-    availableMinutes: capacity.effectiveMinutes,
+    availableMinutes,
     source: capacity.source,
     confidence: capacity.confidence,
     calendarState: capacity.calendarState,
     assumption:
-      capacity.confidence === "confirmed"
-        ? `依使用者確認的容量與已知忙碌時段計算。${calendarCaveat}`
-        : `容量為估計值，完成時間仍可能改變。${calendarCaveat}`,
+      capacity.source === "calendar"
+        ? `依日曆忙碌時段自動計算，整日已知空檔為 ${availableMinutes} 分鐘。${calendarCaveat}`
+        : `日曆沒有提供足夠限制，未列入日曆的時間按開放日估算。${calendarCaveat}`,
   };
 }
 
@@ -92,12 +103,6 @@ function eligibilityReasons(
   if (!task.allowedDevices.includes(snapshot.device))
     reasons.push("DEVICE_NOT_ALLOWED");
   if (task.remainingMin === 0) reasons.push("REMAINING_ZERO");
-  const capacity = todayCapacity(snapshot);
-  if (
-    capacity.availableMinutes != null &&
-    capacity.availableMinutes < task.minChunkMin
-  )
-    reasons.push("INSUFFICIENT_TIME");
   return reasons;
 }
 
@@ -173,11 +178,11 @@ function recommendationText(risk: RiskLevel, capacity: CapacitySummary) {
       : risk === "high"
         ? "期限很近，先推進最重要的一部分。"
         : risk === "unknown"
-          ? "容量未定，先做可中斷的小步驟。"
+          ? "情況仍未完全確定，先取得可驗證的進度。"
           : "風險可控，先完成清楚的下一步。";
   return capacity.state === "unknown"
-    ? `${deadlineText} 今日容量尚未確認。`
-    : deadlineText;
+    ? `${deadlineText} 不需要先確認能完成整項工作。`
+    : `${deadlineText} 本次不要求完成整項工作。`;
 }
 
 function cantoneseNudge(
@@ -191,21 +196,19 @@ function cantoneseNudge(
   if (risk === "high")
     return `喂，個期限殺到埋身啦，唔好再滑手機，先做「${task.title}」！`;
   if (capacity.state === "unknown")
-    return `日曆唔會幫你交貨㗎，先開「${task.title}」做五分鐘先講！`;
+    return `唔好等成件事做完先開始，開「${task.title}」做住一小步先！`;
   if (candidateCount > 1)
     return `喂，仲有 ${candidateCount} 單等緊你，唔好扮忙，先做「${task.title}」啦！`;
   return `喂，唔好再拖啦，做住「${task.title}」一小步，好過不停換清單！`;
 }
 
-function suggestedMinutes(task: DecisionTask, capacity: CapacitySummary) {
+function suggestedMinutes(task: DecisionTask) {
   const minimum = Math.max(1, task.minChunkMin);
   if (task.remainingMin != null && task.remainingMin <= 15)
     return Math.max(minimum, task.remainingMin);
-  if (capacity.availableMinutes == null)
-    return Math.min(30, Math.max(minimum, task.interruptible ? 15 : 25));
-  return Math.max(
-    minimum,
-    Math.min(45, capacity.availableMinutes, task.remainingMin ?? 45),
+  return Math.min(
+    45,
+    Math.max(minimum, task.interruptible ? 30 : 45, task.remainingMin ?? 45),
   );
 }
 
@@ -215,7 +218,7 @@ function recommendation(
   capacity: CapacitySummary,
   candidateCount: number,
 ): Recommendation {
-  const minutes = suggestedMinutes(task, capacity);
+  const minutes = suggestedMinutes(task);
   return {
     taskId: task.id,
     taskTitle: task.title,
@@ -320,13 +323,6 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
       reason: "目前沒有任何已記錄任務，因此不虛構工作。",
     };
 
-  if (capacity.state === "zero")
-    return {
-      ...baseResult,
-      kind: "no_action",
-      reason: "今天明確為 0 分鐘可用容量，先休息或由你調整容量。",
-    };
-
   const orderedCandidates = candidates
     .filter((candidate) => candidate.eligible)
     .sort((left, right) => candidateOrder(left, right, tasksById, base.risks));
@@ -348,7 +344,7 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
           title: `先保護其他期限，再做「${candidate.title}」`,
           summary: "目前未自動修改任何期限或承諾。",
           affectedTaskIds: [candidate.taskId],
-          requiredChange: "由你確認是否縮減範圍或調整容量。",
+          requiredChange: "由你確認是否縮減範圍或調整日曆行程。",
         })),
       };
     const eligibleButUnknownRemaining = candidates.some(
@@ -382,7 +378,7 @@ export function decide(snapshot: DecisionSnapshot): DecisionResult {
         : "",
       blockedCount ? `${blockedCount} 項受阻` : "",
       dependencyCount ? `${dependencyCount} 項等待前置工作` : "",
-      capacity.state === "unknown" ? "今日容量未知" : "",
+      capacity.state === "unknown" ? "今日可用時間未知" : "",
     ].filter(Boolean);
     return {
       ...baseResult,

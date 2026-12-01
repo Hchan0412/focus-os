@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       throw new RequestProblem(
         409,
         "SNAPSHOT_CHANGED",
-        "任務或容量已更新，請重新取得推薦",
+        "任務或日曆已更新，請重新取得推薦",
         { latestSnapshotHash: currentSnapshot },
       );
 
@@ -91,15 +91,19 @@ export async function POST(request: NextRequest) {
         "這項工作未允許在目前裝置執行",
       );
 
-    const availableMinutes =
-      snapshot.capacityDays.find((day) => day.localDate === snapshot.localDate)
-        ?.effectiveMinutes ?? null;
+    if (snapshot.runtimeAvailability?.state !== "available")
+      throw new RequestProblem(
+        409,
+        "CALENDAR_BUSY",
+        "日曆顯示目前沒有可工作的空檔",
+        { availability: snapshot.runtimeAvailability },
+      );
     const suggestedMinutes = Math.max(
-      task.minChunkMin,
+      1,
       Math.min(
         45,
         task.remainingMin ?? 30,
-        availableMinutes ?? task.remainingMin ?? 30,
+        snapshot.runtimeAvailability.availableMinutes,
       ),
     );
     const hash = mutationHash("POST /api/v1/sessions/start", input);

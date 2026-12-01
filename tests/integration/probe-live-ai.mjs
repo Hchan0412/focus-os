@@ -120,7 +120,7 @@ try {
       },
       body: JSON.stringify({
         trigger: "manual_refresh",
-        context: { device: "mac", availableMinutes: null, energy: null },
+        context: { device: "mac", energy: null },
       }),
     });
     return { status: response.status, body: await response.json() };

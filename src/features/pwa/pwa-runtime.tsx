@@ -51,6 +51,9 @@ export function PwaRuntime({
 }) {
   const installDialog = useRef<HTMLDialogElement>(null);
   const installPrompt = useRef<InstallPromptEvent | null>(null);
+  const [installMessage, setInstallMessage] = useState(
+    "在瀏覽器選單選擇「安裝 FOCUS OS」或「安裝應用程式」。",
+  );
   const [state, setState] = useState<RuntimeState>({
     online: true,
     standalone: false,
@@ -59,6 +62,10 @@ export function PwaRuntime({
     updateReady: false,
   });
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setInstallMessage(installInstructions());
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -225,7 +232,7 @@ export function PwaRuntime({
       ) : null}
       <dialog ref={installDialog}>
         <h2>安裝 FOCUS OS</h2>
-        <p>{installInstructions()}</p>
+        <p>{installMessage}</p>
         <p>
           安裝後仍會使用同一個 HTTPS
           網址及登入狀態；離線只保留最近推薦與未同步原文。

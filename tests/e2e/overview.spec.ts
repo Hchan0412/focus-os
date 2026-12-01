@@ -81,31 +81,6 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
   expect(task.status, JSON.stringify(task.body)).toBe(201);
   expect(task.body.data?.id).toBeTruthy();
 
-  const existingCapacity = await browserRequest<{
-    availability: { version: number } | null;
-  }>(page, "/api/v1/availability/2026-12-01", { method: "GET" });
-  expect(existingCapacity.status).toBe(200);
-  const capacity = await browserRequest<{ plannedMinutes: number }>(
-    page,
-    "/api/v1/availability/2026-12-01",
-    {
-      method: "PUT",
-      idempotencyKey: crypto.randomUUID(),
-      data: {
-        timezone: "Asia/Hong_Kong",
-        plannedMinutes: 60,
-        windows: [],
-        manualBusyIntervals: [],
-        ...(existingCapacity.body.data?.availability
-          ? {
-              expectedVersion: existingCapacity.body.data.availability.version,
-            }
-          : {}),
-      },
-    },
-  );
-  expect(capacity.status, JSON.stringify(capacity.body)).toBe(200);
-
   await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "風險總覽" })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
@@ -114,7 +89,7 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
     page.getByRole("heading", { name: "可行取捨方案" }),
   ).toBeVisible();
   await expect(page.getByText("縮減範圍", { exact: true })).toBeVisible();
-  await expect(page.getByText("增加真實容量", { exact: true })).toBeVisible();
+  await expect(page.getByText("增加可用時間", { exact: true })).toBeVisible();
   await expect(page.getByText("協商期限", { exact: true })).toBeVisible();
   await expect(page.getByText("沒有修改任何期限、承諾或容量。")).toHaveCount(0);
 
@@ -149,7 +124,9 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
     page.getByRole("heading", { name: "Google Calendar" }),
   ).toBeVisible();
   await expect(page.getByText("尚未啟用正式日曆同步。")).toBeVisible();
-  await expect(page.getByText(/手動容量與核心推薦仍可正常使用/)).toBeVisible();
+  await expect(
+    page.getByText(/核心推薦仍會按未列入日曆的時間估算/),
+  ).toBeVisible();
 
   await page.goto("/overview");
   await expect(page.getByText("已建立待確認行動")).toBeVisible();

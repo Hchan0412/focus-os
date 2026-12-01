@@ -44,7 +44,6 @@ export async function buildOverview(
     timezone: string;
     device: Device;
     now?: Date;
-    availableMinutes?: number | null;
   },
 ): Promise<OverviewView> {
   const snapshot = await buildDecisionSnapshot(client, options);
@@ -93,17 +92,17 @@ export async function buildOverview(
   );
   const uncertainty = [
     snapshot.capacityDays[0]?.effectiveMinutes == null
-      ? "今日容量未知；未知不會當作 0 分鐘或全日空閒。"
+      ? "今日空檔未知；未知不會當作 0 分鐘或全日空閒。"
       : "",
     calendar?.stale ? "Google Calendar 資料已過期。" : "",
     calendar?.coverageIncomplete
       ? "部分日曆來源失敗；失敗來源不會被視為空閒。"
       : "",
     calendar?.reauthorizationRequired
-      ? "Google 授權需要重新連接；目前只使用手動容量。"
+      ? "Google 授權需要重新連接；目前按未列入日曆的時間估算。"
       : "",
     commitments.some((commitment) => commitment.uncertain)
-      ? "部分期限仍有未知容量或剩餘工時，不能宣稱一定可完成。"
+      ? "部分期限仍有未知空檔或剩餘工時，不能宣稱一定可完成。"
       : "",
   ].filter(Boolean);
   return {
@@ -162,7 +161,7 @@ export async function selectTradeoffOption(
     throw new RequestProblem(
       409,
       "SNAPSHOT_CHANGED",
-      "任務或容量已更新，請重新查看取捨方案",
+      "任務或日曆已更新，請重新查看取捨方案",
       { latestSnapshotHash: overview.snapshotHash },
     );
   const option = overview.options.find(

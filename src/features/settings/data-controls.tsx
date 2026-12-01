@@ -92,7 +92,7 @@ export function DataControls() {
         </div>
       </div>
       <p>
-        匯出會包含個人設定、任務、收件匣、容量、推薦、工作階段、跟進紀錄及日曆忙碌區段；不含
+        匯出會包含個人設定、任務、收件匣、可用時間紀錄、推薦、工作階段、跟進紀錄及日曆忙碌區段；不含
         Google token、授權碼或其他伺服器秘密。
       </p>
       <div className="actions">

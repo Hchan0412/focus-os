@@ -21,7 +21,7 @@ function optionFor(
       ),
       consequence: "承諾範圍會縮小；需由你確認相關人士接受較小的交付。",
       assumptions: [
-        "只計入目前剩餘工時與已知容量。",
+        "只計入目前剩餘工時與日曆中的已知空檔。",
         "縮減內容由你確認，不由系統猜測。",
       ],
       nextAction: `列出「${commitment.title}」可以延後的範圍，交由你確認。`,
@@ -29,10 +29,10 @@ function optionFor(
     {
       id: `add-capacity-${idSuffix}`,
       kind: "add_capacity",
-      title: `為「${commitment.title}」增加真實容量`,
+      title: `為「${commitment.title}」增加可用時間`,
       summary: `在期限前增加至少 ${commitment.shortfallMin} 分鐘可工作時間，模型可補回落差。`,
       affectedTaskIds,
-      requiredChange: `確認一筆至少 ${commitment.shortfallMin} 分鐘的真實可工作時間，並更新容量。`,
+      requiredChange: `由你改期或移除至少 ${commitment.shortfallMin} 分鐘的日曆行程，讓真實空檔增加。`,
       estimatedMinutesSaved: commitment.shortfallMin,
       currentShortfallMin: commitment.shortfallMin,
       projectedShortfallMin: 0,
@@ -41,7 +41,7 @@ function optionFor(
         "新增時間必須是真正可工作的時段，而非日曆空白。",
         "若新增時段被其他忙碌行程佔用，缺口可能再次出現。",
       ],
-      nextAction: "由你確認一段可工作的時間，再回到容量頁調整。",
+      nextAction: "由你調整 Google Calendar 行程；系統不會自行改動日曆。",
     },
     {
       id: `negotiate-deadline-${idSuffix}`,

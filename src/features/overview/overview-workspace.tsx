@@ -47,7 +47,7 @@ function ProposalCard({
         {option.kind === "reduce_scope"
           ? "縮減範圍"
           : option.kind === "add_capacity"
-            ? "增加真實容量"
+            ? "增加可用時間"
             : "協商期限"}
       </p>
       <h3>{option.title}</h3>
@@ -100,9 +100,10 @@ function ProposalCard({
 function nextStepFor(option: OverviewOption) {
   if (option.kind === "add_capacity")
     return {
-      href: "/capacity",
-      label: "前往容量頁確認真實時間",
-      instruction: "在容量頁加入你實際承諾的可用時間；系統不會自行增加工時。",
+      href: "/settings#google-calendar",
+      label: "管理 Google Calendar 行程",
+      instruction:
+        "要增加真實容量，需由你改期或移除日曆行程；系統不會自行改動日曆。",
     };
   return {
     href: `/tasks?taskId=${encodeURIComponent(option.affectedTaskIds[0] ?? "")}`,
@@ -151,7 +152,7 @@ function PendingTradeoffPanel({
       </p>
       {proposal.snapshotChanged ? (
         <p className="pending-warning" role="alert">
-          任務或容量已在你建立方案後更新。請重新核對，完成後再標記或取消此行動。
+          任務或日曆已在你建立方案後更新。請重新核對，完成後再標記或取消此行動。
         </p>
       ) : null}
       <div className="pending-next-step">
@@ -242,7 +243,7 @@ export function OverviewWorkspace({
           : current,
       );
       setMessage(
-        body.data.note ?? "已建立待確認行動；沒有修改期限、承諾或容量。",
+        body.data.note ?? "已建立待確認行動；沒有修改期限、承諾或日曆。",
       );
     } catch (selectError) {
       setError(true);
@@ -329,12 +330,12 @@ export function OverviewWorkspace({
           <p>
             {overview.totalShortfallMin > 0
               ? `${overview.affectedCount} 項承諾需要處理。所有方案都只建立待確認行動，不會自動改期限。`
-              : "這不代表所有工作一定準時；未知容量與未知剩餘工時仍會標示。"}
+              : "這不代表所有工作一定準時；未知空檔與未知剩餘工時仍會標示。"}
           </p>
         </div>
         <dl>
           <div>
-            <dt>今日已知容量</dt>
+            <dt>今日已知空檔</dt>
             <dd>
               {overview.capacity.effectiveMinutes == null
                 ? "未知"
@@ -375,7 +376,7 @@ export function OverviewWorkspace({
             <h2 id="commitments-title">承諾缺口</h2>
           </div>
           <p className="section-note">
-            以現有任務與容量重新模擬；不把未知當成零。
+            以現有任務與日曆空檔重新模擬；不把未知當成零。
           </p>
         </div>
         {overview.commitments.length === 0 ? (
@@ -439,7 +440,7 @@ export function OverviewWorkspace({
         ) : null}
         {overview.options.length === 0 ? (
           <p className="overview-empty">
-            沒有可用數值證實的短缺方案。請先確認剩餘工時、期限或容量。
+            沒有可用數值證實的短缺方案。請先確認剩餘工時、期限或日曆行程。
           </p>
         ) : (
           <div className="tradeoff-grid">

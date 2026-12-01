@@ -1,6 +1,6 @@
 # FOCUS OS
 
-目前已提供響應式專注首頁、個人登入、快速收件匣、一句話自動 AI／本地解析、任務管理、手動工作容量，以及完成任務或結束專注時保存進度。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
+目前已提供響應式專注首頁、個人登入、快速收件匣、一句話自動 AI／本地解析、任務管理、Google Calendar 忙碌時段判斷，以及完成任務或結束專注時保存進度。推薦只按任務優先度選擇，目前空檔只決定本次專注多久。規格及目前驗收紀錄見 [TRD](docs/TRD.md) 和 [項目進度](docs/項目進度.md)。
 
 ## 本機開發
 
@@ -39,9 +39,9 @@ Zod DTO、canonical request hash 與 API response 格式位於 `src/contracts/` 
 | `POST /api/v1/tasks` | 建立經驗證的任務草稿 |
 | `GET/PATCH/DELETE /api/v1/tasks/:id` | 讀取、版本化更新及封存 |
 | `POST /api/v1/tasks/:id/focus-outcome` | 完成任務，或保存未完成專注的進度文字 |
-| `GET/PUT/DELETE /api/v1/availability/:localDate` | 讀取、版本化儲存或清除每日容量、可用時段及手動忙碌區間 |
+| `GET/PUT/DELETE /api/v1/availability/:localDate` | Legacy 可用時間 API；新推薦不再使用每日容量或手動工作分鐘 |
 | `GET/PATCH /api/v1/settings` | 讀取及版本化更新個人設定 |
-| `POST /api/v1/assessments/refresh` | 以目前任務、依賴、容量與裝置重新建立或重用當日評估 |
+| `POST /api/v1/assessments/refresh` | 以目前任務、依賴、日曆忙碌區間與裝置重新建立或重用當日評估 |
 | `POST /api/v1/decisions/recommend` | 回傳本地 deterministic 推薦；可帶入 expected snapshot 防止使用過期結果 |
 
 本機 Supabase 啟動後，先套用 migration：
@@ -76,27 +76,24 @@ DEV-006 的桌面及手機操作畫面保存在 [`docs/acceptance/dev-006/`](doc
 pnpm test:tasks
 ```
 
-桌面及手機操作畫面保存在 [`docs/acceptance/dev-007/`](docs/acceptance/dev-007/)。每日容量表單仍留在 DEV-008。
+桌面及手機操作畫面保存在 [`docs/acceptance/dev-007/`](docs/acceptance/dev-007/)。每日容量表單已由後續日曆空檔政策取代。
 
-## DEV-008 手動工作容量
+## DEV-008 每日容量已退出使用流程
 
-`/capacity` 可輸入每日可工作分鐘、明確可用時段及手動忙碌區間；不需要 Google Calendar 授權。留空代表容量未知，`0` 分鐘代表使用者明確表示當天沒有可工作容量，兩者不會混用。可用時段重疊時先合併，同一分鐘只計算一次；忙碌區間會從時段預覽中扣除。
+每日手動工作分鐘不再參與推薦。`/capacity` 只保留作舊書籤相容，會重新導向 `/focus`；設定頁也不再提供容量表單。Google Calendar 的忙碌時段只用於兩個用途：
 
-容量寫入沿用 `Idempotency-Key` 與 `expectedVersion`。同一天重複提交會回傳原結果，舊版本回 `409 VERSION_CONFLICT`；清除紀錄後回到未知狀態。手動忙碌區間以獨立欄位保存，不會偽裝成可用時段。
+- 判斷目前是否正在忙，正在忙時不允許開始新的工作 session。
+- 計算現在到下一個行程的實際空檔，作為本次建議專注分鐘，不要求完成整項工作。
 
-本機 Supabase 套用 migration 後可執行：
-
-```sh
-pnpm test:capacity
-```
+期限風險仍會使用未來日曆空檔作預測，但它不會因為一次空檔較短而排除更優先的任務。舊資料表及 migration 保留以免破壞已保存資料，但新快照不再讀取 `planned_minutes`、手動可用時段或手動忙碌區間。
 
 ## DEV-009–011 決策核心與 Focus 首頁
 
-DEV-009 會先排除完成、取消、封存、未承諾、受阻、依賴未完成、尚未到最早開始時間、裝置不符及確認時間不足的工作。受阻或不可執行的工作即使不進入推薦，仍會保留在期限風險摘要。
+DEV-009 會先排除完成、取消、封存、未承諾、受阻、依賴未完成、尚未到最早開始時間及裝置不符的工作。目前空檔不會令高優先工作失去資格；即使只剩 30 分鐘而工作還需一小時，系統仍會推薦該工作，只把本次 session 裁短。
 
-DEV-010 以剩餘工時、每日容量及真實期限做 deadline-first 模擬，並測試先做候選工作一個 chunk 會否令其他重要承諾由可行變成高風險。風險會保留 `unknown`，空白日曆或未填容量都不會被當成 0 分鐘或 24 小時。排序固定使用風險帶、分數、期限、建立時間及 ID，相同快照會得到相同結果。
+DEV-010 以剩餘工時、日曆空檔及真實期限做 deadline-first 模擬，並測試先做候選工作一個 chunk 會否令其他重要承諾由可行變成高風險。風險會保留 `unknown`，空白日曆使用的開放日假設會明確標示。排序固定使用風險帶、分數、期限、建立時間及 ID；目前時間不會令推薦或 snapshot hash 每 15 分鐘改變。
 
-DEV-011 以 `(user_id, local_date)` 唯一鍵共用每日評估。相同快照的多個裝置請求會重用同一個 decision；快照改變時才建立新 decision。`/focus` 初次進入只顯示開始按鈕；按下後才呈現一項任務、建議原因、預計完成時間及查看詳細任務入口，無 DeepSeek API key 仍可使用。
+DEV-011 以 `(user_id, local_date)` 唯一鍵共用每日評估。相同快照的多個裝置請求會重用同一個 decision；任務或日曆忙碌區間改變時才建立新 decision。`/focus` 初次進入只顯示開始按鈕；按下後才呈現一項任務、建議原因、本次建議專注時間及查看詳細任務入口。目前正在日曆行程中時顯示等待狀態；工作中行程開始則提示但不自動停止。無 DeepSeek API key 仍可使用。
 
 本機 Supabase 套用 migration 後可執行：
 
@@ -108,7 +105,7 @@ pnpm test:decision
 
 ## DEV-012–014 AI 服務、快速草稿與專注結果
 
-AI 預設關閉。使用者需在 `/settings` 明確同意後，系統才會把必要的工作摘要送至 DeepSeek；候選清單、期限風險及帳戶權限仍由本地程式決定。任何超時、限流、空白、非法 JSON、未知任務 ID、超出目前容量或格式不合規的回應，都會回到既有的 deterministic 推薦與本地微型步驟。
+AI 預設關閉。使用者需在 `/settings` 明確同意後，系統才會把必要的工作摘要送至 DeepSeek；候選清單、期限風險及帳戶權限仍由本地程式決定。任何超時、限流、空白、非法 JSON、未知任務 ID、超出目前空檔或格式不合規的回應，都會回到既有的 deterministic 推薦與本地微型步驟。
 
 `/focus` 的一句話快速記錄會在保存原文後立即解析，自動填好任務類別、承諾、估時、實際日期及真實期限。使用者核對摘要後只按一次「建立這個任務」即可，不必另開任務表；AI 失敗時仍會用本地解析產生同一張可確認卡片。
 
@@ -170,9 +167,9 @@ pnpm test:sessions
 
 正式 Google Calendar 整合沿用 DEV-004 已驗證的 FreeBusy 路徑，只要求 `calendar.freebusy` 與 `calendar.calendarlist.readonly`。設定頁可連接 Google、重新讀取日曆清單、選擇最多 50 個來源、手動同步及撤銷連接。Refresh token 只在資料庫保存 AES-256-GCM 密文；Google 輪替 refresh token 時會重新加密保存最新值；access token 只存在伺服器程序記憶體。任何頁面或 API 都不回傳明文 token、authorization code、PKCE verifier 或 client secret。
 
-同步會在每日首次開啟、設定頁手動操作或推薦請求指定時觸發。同一程序及資料庫層均有單飛保護；超過 50 個來源會分批 FreeBusy。部分來源失敗時，成功來源更新忙碌區段，失敗來源保留最近成功資料並標記 stale，不會被當成空閒。`invalid_grant`、限流、超時及網絡錯誤只影響日曆狀態，手動容量與核心推薦仍可使用。
+同步會在每日首次開啟、設定頁手動操作或推薦請求指定時觸發。同一程序及資料庫層均有單飛保護；超過 50 個來源會分批 FreeBusy。部分來源失敗時，成功來源更新忙碌區段，失敗來源保留最近成功資料並標記 stale，不會被當成空閒。`invalid_grant`、限流、超時及網絡錯誤只影響日曆狀態，核心推薦仍可使用並明確標示日曆資料不完整。
 
-`/overview` 以既有 deadline simulation 顯示承諾剩餘工時、短缺、資料不確定性及三個可行取捨：縮減範圍、增加真實容量或協商期限。選擇方案只建立 `pending_confirmation` 行動；期限、承諾、任務狀態及容量不會被自動修改。已選方案會在重新整理後保留，顯示具體下一步及後果；確認方案後可轉入待處理收件箱，或直接取消。
+`/overview` 以既有 deadline simulation 顯示承諾剩餘工時、短缺、資料不確定性及三個可行取捨：縮減範圍、增加可用時間或協商期限。選擇方案只建立 `pending_confirmation` 行動；期限、承諾、任務狀態及日曆不會被自動修改。已選方案會在重新整理後保留，顯示具體下一步及後果；確認方案後可轉入待處理收件箱，或直接取消。
 
 同類工作累積至少 5 筆可靠完成樣本後，`estimation_profiles` 使用最近最多 20 筆 `actual / original` 的中位數，倍率限制於 1.0–3.0。取消、範圍變更、無效估算、少於 1 秒或無有效計時的樣本會排除。校準只影響新任務的 `adjusted_estimate_min`，不覆寫已確認的 `remaining_min`。
 
@@ -208,7 +205,7 @@ GOOGLE_TOKEN_ENCRYPTION_KEY=
 pnpm test:calendar-risk-estimation
 ```
 
-桌面及手機畫面保存在 [`docs/acceptance/dev-018-020/`](docs/acceptance/dev-018-020/)。真實 Google OAuth、Refresh token 更新與 Google 端撤銷需先補上上述環境設定；未完成前介面會顯示「設定未完成」，核心推薦仍使用手動容量。
+桌面及手機畫面保存在 [`docs/acceptance/dev-018-020/`](docs/acceptance/dev-018-020/)。真實 Google OAuth、Refresh token 更新與 Google 端撤銷需先補上上述環境設定；未完成前介面會顯示「設定未完成」，核心推薦仍會按未列入日曆的時間估算。
 
 ## 待處理收件箱與 AI 任務更新
 

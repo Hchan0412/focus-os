@@ -12,7 +12,6 @@ export const assessmentTriggers = [
 const context = z
   .object({
     device: z.enum(devices),
-    availableMinutes: z.number().int().min(0).max(1_440).nullable().optional(),
     energy: z.enum(["low", "normal", "high"]).nullable().optional(),
   })
   .strict();

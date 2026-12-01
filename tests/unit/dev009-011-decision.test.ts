@@ -51,8 +51,8 @@ function capacities(minutes: number | null, days = 20): CapacityDay[] {
   return Array.from({ length: days }, (_, index) => ({
     localDate: addDays(localDate, index),
     effectiveMinutes: minutes,
-    plannedMinutes: minutes,
-    source: minutes == null ? "manual" : "manual",
+    plannedMinutes: null,
+    source: minutes == null ? "open_day" : "calendar",
     confidence: minutes == null ? "unknown" : "confirmed",
   }));
 }
@@ -136,24 +136,35 @@ describe("DEV-009 eligibility", () => {
     ).toBe(false);
   });
 
-  it("T03 respects minimum chunk, device and earliest start", () => {
+  it("T03 recommends urgent work even when the current gap is short", () => {
     const short = task("short", { minChunkMin: 5 });
-    const tooLong = task("too-long", { minChunkMin: 15, remainingMin: 60 });
+    const urgentLong = task("urgent-long", {
+      minChunkMin: 15,
+      remainingMin: 60,
+      deadlineKind: "hard",
+      deadlineLocalDate: addDays(localDate, 1),
+      importance: 95,
+      consequence: 90,
+    });
     const phoneOnly = task("phone-only", { allowedDevices: ["iphone"] });
     const later = task("later", {
       earliestStartAt: "2026-12-02T01:00:00.000Z",
     });
-    const input = snapshot([short, tooLong, phoneOnly, later], capacities(10));
+    const input = snapshot(
+      [short, urgentLong, phoneOnly, later],
+      capacities(10),
+    );
 
     const result = decide(input);
 
     expect(result.kind).toBe("recommendation");
     if (result.kind !== "recommendation") return;
-    expect(result.recommendation.taskId).toBe("short");
+    expect(result.recommendation.taskId).toBe("urgent-long");
+    expect(result.recommendation.suggestedMinutes).toBeGreaterThan(10);
     expect(
-      result.candidates.find((candidate) => candidate.taskId === tooLong.id)
-        ?.eligibilityReasons,
-    ).toContain("INSUFFICIENT_TIME");
+      result.candidates.find((candidate) => candidate.taskId === urgentLong.id)
+        ?.eligible,
+    ).toBe(true);
     expect(
       result.candidates.find((candidate) => candidate.taskId === phoneOnly.id)
         ?.eligibilityReasons,
@@ -164,7 +175,7 @@ describe("DEV-009 eligibility", () => {
     ).toContain("BEFORE_EARLIEST_START");
   });
 
-  it("T04 keeps unknown capacity uncertain and recommends only a short step", () => {
+  it("T04 keeps unknown capacity uncertain without shortening the priority task", () => {
     const unknown = snapshot(
       [task("essay", { remainingMin: 240 })],
       capacities(null),
@@ -176,12 +187,9 @@ describe("DEV-009 eligibility", () => {
     if (result.kind !== "recommendation") return;
     expect(result.capacity.state).toBe("unknown");
     expect(result.recommendation.riskLevel).toBe("unknown");
-    expect(result.recommendation.suggestedMinutes).toBeLessThanOrEqual(30);
+    expect(result.recommendation.suggestedMinutes).toBe(45);
     expect(result.recommendation.assumptions.join(" ")).toContain(
-      "不代表 0 分鐘",
-    );
-    expect(result.recommendation.assumptions.join(" ")).toContain(
-      "24 小時可工作",
+      "不會把未知時間當成 0 分鐘",
     );
   });
 });

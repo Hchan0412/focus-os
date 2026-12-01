@@ -16,7 +16,7 @@ export default async function Overview() {
     });
   } catch {
     loadError =
-      "暫時無法建立風險總覽。已保存的任務與容量不會被刪除，請稍後重新整理。";
+      "暫時無法建立風險總覽。已保存的任務不會被刪除，請稍後重新整理。";
   }
   return (
     <>

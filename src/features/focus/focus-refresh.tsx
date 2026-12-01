@@ -28,7 +28,7 @@ export function FocusRefresh({
         },
         body: JSON.stringify({
           trigger: "manual_refresh",
-          context: { device, availableMinutes: null, energy: null },
+          context: { device, energy: null },
         }),
       });
       const body = (await response.json()) as {
@@ -41,7 +41,7 @@ export function FocusRefresh({
       setMessage(
         nextSnapshot === expectedSnapshot
           ? "相同快照，維持同一推薦。"
-          : "已依最新任務與容量更新評估。",
+          : "已依最新任務與日曆更新評估。",
       );
       startTransition(() => router.refresh());
     } catch (error) {

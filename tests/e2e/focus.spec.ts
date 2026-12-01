@@ -77,51 +77,6 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   const videoTitle = `付費影片 ${suffix}`;
   const scriptTitle = `朋友劇本 ${suffix}`;
 
-  const profile = await browserRequest<{ version: number }>(
-    page,
-    "/api/v1/settings",
-    { method: "GET" },
-  );
-  expect(profile.status).toBe(200);
-  const profileUpdate = await browserRequest<{ version: number }>(
-    page,
-    "/api/v1/settings",
-    {
-      method: "PATCH",
-      idempotencyKey: crypto.randomUUID(),
-      data: {
-        expectedVersion: profile.body.data?.version,
-        patch: { defaultDailyWorkMinutes: 60 },
-      },
-    },
-  );
-  expect(profileUpdate.status).toBe(200);
-  const existingCapacity = await browserRequest<{
-    availability: { version: number } | null;
-  }>(page, `/api/v1/availability/${today}`, { method: "GET" });
-  expect(existingCapacity.status).toBe(200);
-  const capacity = await browserRequest<{ plannedMinutes: number }>(
-    page,
-    `/api/v1/availability/${today}`,
-    {
-      method: "PUT",
-      idempotencyKey: crypto.randomUUID(),
-      data: {
-        timezone: "Asia/Hong_Kong",
-        plannedMinutes: 60,
-        windows: [],
-        manualBusyIntervals: [],
-        ...(existingCapacity.body.data?.availability
-          ? {
-              expectedVersion: existingCapacity.body.data.availability.version,
-            }
-          : {}),
-      },
-    },
-  );
-  expect(capacity.status).toBe(200);
-  expect(capacity.body.data?.plannedMinutes).toBe(60);
-
   const taskPayloads = [
     {
       title: homeworkTitle,
@@ -222,7 +177,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   expect(titleLayout.whiteSpace).toBe("nowrap");
   expect(titleLayout.height).toBeLessThan(titleLayout.lineHeight * 1.35);
   await expect(page.getByText("建議原因")).toBeVisible();
-  await expect(page.getByText("預計完成時間")).toBeVisible();
+  await expect(page.getByText("本次建議專注")).toBeVisible();
   await expect(page.getByText(/^\d+ 分鐘$/)).toBeVisible();
   await expect(page.locator("main").getByRole("link")).toHaveCount(1);
   await expect(page.getByText("完成條件")).toHaveCount(0);
@@ -237,7 +192,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
     idempotencyKey: crypto.randomUUID(),
     data: {
       trigger: "manual_refresh",
-      context: { device: "mac", availableMinutes: null, energy: null },
+      context: { device: "mac", energy: null },
     },
   });
   expect(firstRecommendation.status).toBe(200);
@@ -271,7 +226,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
     idempotencyKey: crypto.randomUUID(),
     data: {
       trigger: "manual_refresh",
-      context: { device: "mac", availableMinutes: null, energy: null },
+      context: { device: "mac", energy: null },
       expectedSnapshot: firstRecommendation.body.data?.decision.snapshotHash,
     },
   });
@@ -292,7 +247,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   await expect(
     page.getByRole("heading", { name: homeworkTitle }),
   ).toBeVisible();
-  await expect(page.getByText("預計完成時間")).toBeVisible();
+  await expect(page.getByText("本次建議專注")).toBeVisible();
 
   const extraTask = await browserRequest<{ id: string; version: number }>(
     page,
@@ -316,7 +271,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
     idempotencyKey: crypto.randomUUID(),
     data: {
       trigger: "manual_refresh",
-      context: { device: "mac", availableMinutes: null, energy: null },
+      context: { device: "mac", energy: null },
       expectedSnapshot: firstRecommendation.body.data?.decision.snapshotHash,
     },
   });

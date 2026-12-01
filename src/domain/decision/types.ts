@@ -4,6 +4,7 @@ import type {
   TaskCommitment,
   TaskStatus,
 } from "@/contracts/domain";
+import type { CalendarRuntimeAvailability } from "@/domain/availability";
 
 export const riskLevels = [
   "low",
@@ -51,9 +52,13 @@ export type CapacityDay = {
   localDate: string;
   effectiveMinutes: number | null;
   plannedMinutes: number | null;
-  source: "manual" | "calendar" | "history" | "profile" | "context";
+  source: "calendar" | "open_day";
   confidence: "unknown" | "estimated" | "confirmed";
   calendarState?: string;
+  freeWindows?: Array<{
+    startsAt: string;
+    endsAt: string;
+  }>;
 };
 
 export type DecisionSnapshot = {
@@ -66,6 +71,7 @@ export type DecisionSnapshot = {
   tasks: DecisionTask[];
   dependencies: TaskDependency[];
   capacityDays: CapacityDay[];
+  runtimeAvailability?: CalendarRuntimeAvailability;
   calendar?: {
     state: string;
     lastSuccessAt: string | null;
@@ -108,7 +114,6 @@ export type EligibilityReason =
   | "BEFORE_EARLIEST_START"
   | "PAUSED_UNTIL_REVIEW"
   | "DEVICE_NOT_ALLOWED"
-  | "INSUFFICIENT_TIME"
   | "REMAINING_ZERO";
 
 export type CandidateSummary = {
@@ -170,7 +175,7 @@ export type NeedsContextDecision = DecisionBase & {
   kind: "needs_context";
   reason: string;
   question: string;
-  missingField: "availableMinutes" | "remainingMinutes";
+  missingField: "remainingMinutes";
 };
 
 export type TradeoffOption = {
