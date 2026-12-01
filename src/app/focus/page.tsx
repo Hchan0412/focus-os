@@ -12,7 +12,7 @@ import {
 } from "@/server/services/sessions";
 
 export default async function Focus() {
-  const { client, timezone } = await requireOwner();
+  const { client, timezone, user } = await requireOwner();
   const requestHeaders = await headers();
   const device = deviceFromUserAgent(requestHeaders.get("user-agent"));
   let assessment: AssessmentEnvelope | null = null;
@@ -38,6 +38,7 @@ export default async function Focus() {
       activeSession={activeSession}
       deviceType={device}
       loadError={loadError}
+      userId={user.id}
     />
   );
 }

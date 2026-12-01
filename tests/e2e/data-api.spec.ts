@@ -111,6 +111,13 @@ test("DEV-005 validates idempotency and optimistic versions through the API", as
 
   const availabilityDate =
     info.project.name === "mobile" ? "2026-12-02" : "2026-12-01";
+  const existingAvailability = await browserRequest<{
+    availability: { version: number } | null;
+  }>(page, `/api/v1/availability/${availabilityDate}`, {
+    method: "GET",
+    idempotencyKey: crypto.randomUUID(),
+  });
+  expect(existingAvailability.status).toBe(200);
   const availabilityResponse = await browserRequest(
     page,
     `/api/v1/availability/${availabilityDate}`,
@@ -120,6 +127,7 @@ test("DEV-005 validates idempotency and optimistic versions through the API", as
       data: {
         timezone: "Asia/Hong_Kong",
         plannedMinutes: 0,
+        expectedVersion: existingAvailability.body.data?.availability?.version,
       },
     },
   );

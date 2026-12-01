@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { parsedInboxDraft } from "@/contracts/ai";
 import { mutationId, resourceId } from "@/contracts/api";
 import { devices, inboxConfirm } from "@/contracts/domain";
@@ -12,6 +12,7 @@ import {
   requireSameOrigin,
 } from "@/lib/api/request";
 import { apiError, apiSuccess } from "@/lib/api/response";
+import { aiRuntime } from "@/server/ai/runtime";
 import { apiUser } from "@/server/auth/api";
 import {
   callMutation,
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest, context: ConfirmRouteContext) {
     const key = parseInput(mutationId, idempotencyKeyHeader(request));
     const profile = await authenticated.client
       .from("profiles")
-      .select("timezone, estimation_factor")
+      .select("timezone, estimation_factor, ai_consent")
       .single();
     if (profile.error) throw databaseProblem(profile.error);
     const estimate = await estimateForNewTask(authenticated.client, {
@@ -89,28 +90,39 @@ export async function POST(request: NextRequest, context: ConfirmRouteContext) {
       ),
     );
     const taskRecord = saved.task as Record<string, unknown>;
+    const taskView = taskDto(taskRecord);
     const parsed = parsedInboxDraft.safeParse(
       (saved.inboxItem as Record<string, unknown>).parsed_draft,
     );
-    let followUpItems: Record<string, unknown>[] = [];
-    let followUpWarning: string | null = null;
-    try {
-      followUpItems = await createTaskClarifications(authenticated.client, {
-        sourceInboxId: inboxId,
-        taskId: String(taskRecord.id),
-        draft: parsed.success ? parsed.data : null,
+    let clarificationsPending = false;
+    if (parsed.success) {
+      clarificationsPending = true;
+      after(async () => {
+        try {
+          await createTaskClarifications(authenticated.client, {
+            sourceInboxId: inboxId,
+            taskId: String(taskRecord.id),
+            draft: parsed.data,
+            task: taskView,
+            profile: {
+              aiConsent: profile.data.ai_consent === true,
+              timezone: profile.data.timezone,
+            },
+            runtime: aiRuntime(),
+          });
+        } catch {
+          // The task is already committed; a later inbox refresh can retry.
+        }
       });
-    } catch {
-      followUpWarning =
-        "任務已建立，但 AI 追問暫時未能放入收件匣；可稍後重新整理。";
     }
 
     return apiSuccess(
       {
         inboxItem: inboxDto(saved.inboxItem as Record<string, unknown>),
-        task: taskDto(taskRecord),
-        followUpItems: followUpItems.map(inboxDto),
-        followUpWarning,
+        task: taskView,
+        followUpItems: [],
+        followUpWarning: null,
+        clarificationsPending,
       },
       { status: 201, requestId: currentRequestId },
     );

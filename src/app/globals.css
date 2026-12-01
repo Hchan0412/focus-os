@@ -468,6 +468,93 @@ body:not(:has(aside)) main {
 .quick-created-actions .primary-link {
   min-width: 9rem;
 }
+.pwa-runtime {
+  display: grid;
+  width: min(100%, 48rem);
+  gap: 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  padding: 0.75rem 0.9rem;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  font-size: 0.86rem;
+}
+.pwa-runtime-focus {
+  margin-bottom: -0.6rem;
+}
+.pwa-runtime-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.9rem;
+}
+.pwa-meta {
+  opacity: 0.78;
+}
+.pwa-runtime-row button {
+  min-height: 38px;
+  justify-self: auto;
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+}
+.pwa-connection,
+.pwa-installed {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-weight: 750;
+}
+.pwa-connection.online {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pwa-connection.offline {
+  border-color: light-dark(#9a6b1f, #f0c66b);
+  color: light-dark(#765116, #f0c66b);
+}
+.pwa-message {
+  margin: 0;
+  border-left: 3px solid var(--accent);
+  padding-left: 0.65rem;
+}
+dialog {
+  width: min(calc(100% - 2rem), 32rem);
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.data-controls,
+.google-calendar-settings,
+.settings-capacity-link {
+  margin-top: 2rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 1.5rem;
+}
+.data-controls > h2,
+.settings-capacity-link h2 {
+  margin-top: 0.25rem;
+}
+.account-delete {
+  margin-top: 1.25rem;
+  border: 1px solid light-dark(#d8b4b0, #7b4540);
+  border-radius: 0.65rem;
+  padding: 0.85rem 1rem;
+}
+.account-delete summary {
+  cursor: pointer;
+  color: light-dark(#8e2d26, #ffc1bc);
+  font-weight: 750;
+}
+.account-delete form {
+  margin-top: 0.9rem;
+}
+.settings-message.error {
+  border-left-color: light-dark(#a33b32, #ffaaa2);
+}
 .focus-start-button {
   display: grid;
   width: clamp(8rem, 18vw, 11.5rem);

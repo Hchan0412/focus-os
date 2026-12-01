@@ -25,8 +25,8 @@ test("DEV-028 creates clarifications and applies a task update from an answer", 
   await page.getByRole("button", { name: "記下" }).click();
   await expect(page.locator(".quick-capture-draft")).toBeVisible();
   await page.getByRole("button", { name: "建立這個任務" }).click();
-  await expect(page.getByText(/條 AI 追問在收件匣/)).toBeVisible();
-  await page.getByRole("link", { name: /回答 \d+ 條 AI 追問/ }).click();
+  await expect(page.getByText(/AI 追問會在背景整理/)).toBeVisible();
+  await page.getByRole("link", { name: "稍後查看 AI 追問" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
 
   const followUp = page
@@ -34,7 +34,16 @@ test("DEV-028 creates clarifications and applies a task update from an answer", 
     .filter({ hasText: title })
     .filter({ hasText: "多少時間" })
     .first();
-  await expect(followUp).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        if (await followUp.count()) return true;
+        await page.reload();
+        return (await followUp.count()) > 0;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await expect(followUp.getByText(/多少時間/)).toBeVisible();
   await followUp
     .getByLabel("回答或更新進展")

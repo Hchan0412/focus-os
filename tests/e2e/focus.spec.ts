@@ -183,7 +183,7 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   });
   await expect(startButton).toBeVisible();
   await expect(page.getByLabel("快速記錄一句話")).toBeVisible();
-  await expect(page.locator("main").getByRole("button")).toHaveCount(2);
+  await expect(page.locator("main").getByRole("button")).toHaveCount(3);
   const captureBox = await page.locator(".quick-capture").boundingBox();
   const startBox = await startButton.boundingBox();
   if (!captureBox || !startBox)

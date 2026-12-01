@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#245c46" />
+    <title>FOCUS OS 離線</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f5f4ef, #171b19);
+        --surface: light-dark(#fffefa, #202623);
+        --ink: light-dark(#1e3028, #eff4ec);
+        --edge: light-dark(#d7dcd4, #455148);
+        --accent: light-dark(#245c46, #a4d7b9);
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100svh;
+        margin: 0;
+        padding: clamp(1rem, 5vw, 4rem);
+        background: var(--bg);
+        color: var(--ink);
+        font: 1rem/1.6 system-ui, sans-serif;
+      }
+      main { width: min(100%, 44rem); margin: 0 auto; }
+      .brand, .eyebrow { color: var(--accent); font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+      .offline-notice {
+        display: grid;
+        gap: .25rem;
+        margin: 1rem 0;
+        border-left: 4px solid #c38a2c;
+        border-radius: .5rem;
+        padding: .8rem 1rem;
+        background: var(--surface);
+      }
+      article {
+        margin-top: 1rem;
+        border: 1px solid var(--edge);
+        border-top: 4px solid var(--accent);
+        border-radius: .8rem;
+        padding: clamp(1.2rem, 4vw, 2.2rem);
+        background: var(--surface);
+      }
+      h1 { margin: .25rem 0; font-size: clamp(2rem, 8vw, 4rem); line-height: 1.05; }
+      h2 { margin: .6rem 0; font-size: clamp(1.4rem, 5vw, 2.2rem); }
+      dl { margin: 1rem 0; }
+      dt { color: var(--accent); font-weight: 700; }
+      dd { margin: 0 0 .7rem; }
+      form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin-top: 1rem; }
+      input, button {
+        min-height: 48px;
+        border: 1px solid var(--edge);
+        border-radius: .6rem;
+        padding: .6rem .8rem;
+        background: var(--bg);
+        color: inherit;
+        font: inherit;
+      }
+      button { background: var(--accent); color: var(--surface); font-weight: 750; }
+      .status { min-height: 1.6rem; color: var(--accent); font-weight: 700; }
+      .muted { opacity: .75; font-size: .9rem; }
+      a { color: var(--accent); font-weight: 700; }
+      @media (max-width: 520px) { form { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="brand">FOCUS OS</p>
+      <h1>目前離線</h1>
+      <div class="offline-notice">
+        <strong>只顯示這部裝置最近保存的摘要</strong>
+        <span>這不是即時狀態；恢復連線後會以伺服器資料重新推薦。</span>
+      </div>
+      <article>
+        <p class="eyebrow">最近推薦</p>
+        <h2 id="recommendation">正在讀取本機快取…</h2>
+        <dl id="recommendation-details"></dl>
+        <p class="muted" id="recommendation-note"></p>
+      </article>
+      <article>
+        <p class="eyebrow">離線收件</p>
+        <h2>先記下一句話</h2>
+        <form id="capture-form">
+          <label class="visually-hidden" for="capture-input">快速記錄一句話</label>
+          <input id="capture-input" maxlength="10000" required placeholder="例如：明早提醒我交報告" />
+          <button type="submit">保存在本機</button>
+        </form>
+        <p class="status" id="capture-status" role="status"></p>
+        <p class="muted" id="outbox-count"></p>
+        <p class="muted">恢復連線並重新開啟 FOCUS OS 後，會使用同一 UUID 自動送到收件匣。</p>
+      </article>
+      <p><a href="/focus">重新連線後返回專注</a></p>
+    </main>
+    <script>
+      const DB_NAME = "focus-os-private";
+      const DB_VERSION = 1;
+      const ENTRIES = "entries";
+      const METADATA = "metadata";
+      let database;
+
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, DB_VERSION);
+          request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains(ENTRIES))
+              request.result.createObjectStore(ENTRIES, { keyPath: "key" });
+            if (!request.result.objectStoreNames.contains(METADATA))
+              request.result.createObjectStore(METADATA, { keyPath: "key" });
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      function result(request) {
+        return new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async function activeAccount() {
+        const transaction = database.transaction(METADATA, "readonly");
+        const item = await result(
+          transaction.objectStore(METADATA).get("active-account"),
+        );
+        return item && item.accountId ? item.accountId : null;
+      }
+
+      async function entries(accountId) {
+        const transaction = database.transaction(ENTRIES, "readonly");
+        const all = await result(transaction.objectStore(ENTRIES).getAll());
+        return all.filter((entry) => entry.accountId === accountId);
+      }
+
+      function showTime(value) {
+        if (!value) return "沒有快取時間";
+        return new Intl.DateTimeFormat("zh-HK", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }).format(new Date(value));
+      }
+
+      async function render() {
+        database = await openDatabase();
+        const accountId = await activeAccount();
+        const title = document.getElementById("recommendation");
+        const details = document.getElementById("recommendation-details");
+        const note = document.getElementById("recommendation-note");
+        if (!accountId) {
+          title.textContent = "這部裝置沒有私人快取";
+          note.textContent = "登入並成功載入一次推薦後，才可在此查看離線摘要。";
+          return;
+        }
+        const all = await entries(accountId);
+        const snapshotEntry = all.find(
+          (entry) => entry.key === accountId + ":snapshot:latest",
+        );
+        const snapshot = snapshotEntry && snapshotEntry.value;
+        if (!snapshot) {
+          title.textContent = "尚未保存推薦";
+        } else if (snapshot.kind === "recommendation") {
+          title.textContent = snapshot.taskTitle;
+          details.innerHTML =
+            "<dt>上次建議</dt><dd>" +
+            escapeHtml(snapshot.reason) +
+            "</dd><dt>建議時間</dt><dd>" +
+            escapeHtml(String(snapshot.suggestedMinutes)) +
+            " 分鐘</dd>";
+        } else {
+          title.textContent = "最近狀態：" + snapshot.kind;
+          details.innerHTML =
+            "<dt>上次原因</dt><dd>" + escapeHtml(snapshot.reason || "") + "</dd>";
+        }
+        note.textContent = snapshot
+          ? "快取時間：" + showTime(snapshot.savedAt)
+          : "恢復連線後重新整理以建立最新推薦。";
+        const outbox = all.filter((entry) => entry.kind === "outbox");
+        document.getElementById("outbox-count").textContent =
+          outbox.length > 0
+            ? outbox.length + " 條原文等待同步"
+            : "沒有等待同步的原文";
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      document.getElementById("capture-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const input = document.getElementById("capture-input");
+        const status = document.getElementById("capture-status");
+        const rawText = input.value;
+        if (!rawText.trim()) return;
+        const accountId = await activeAccount();
+        if (!accountId) {
+          status.textContent = "未找到帳戶快取；請先連線登入。";
+          return;
+        }
+        const mutationId = crypto.randomUUID();
+        const queuedAt = new Date().toISOString();
+        const transaction = database.transaction(ENTRIES, "readwrite");
+        transaction.objectStore(ENTRIES).put({
+          key: accountId + ":outbox:" + mutationId,
+          accountId,
+          kind: "outbox",
+          value: { mutationId, rawText, queuedAt },
+          updatedAt: queuedAt,
+        });
+        await new Promise((resolve, reject) => {
+          transaction.oncomplete = resolve;
+          transaction.onerror = () => reject(transaction.error);
+        });
+        input.value = "";
+        status.textContent = "已保存在這部裝置；恢復連線後只會上傳一次。";
+        await render();
+      });
+
+      render().catch(() => {
+        document.getElementById("recommendation").textContent =
+          "無法讀取本機快取";
+      });
+    </script>
+  </body>
+</html>

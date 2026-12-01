@@ -136,6 +136,27 @@ export const aiTaskUpdateOutput = z.strictObject({
 });
 export type AiTaskUpdateOutput = z.infer<typeof aiTaskUpdateOutput>;
 
+export const clarificationFields = [
+  "estimate",
+  "deadline",
+  "category",
+  "completion",
+  "context",
+] as const;
+
+export const aiClarificationOutput = z.strictObject({
+  questions: z
+    .array(
+      z.strictObject({
+        field: z.enum(clarificationFields),
+        question: localizedText(300),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+export type AiClarificationOutput = z.infer<typeof aiClarificationOutput>;
+
 export const parsedInboxDraft = z
   .strictObject({
     schemaVersion: z.literal(1),

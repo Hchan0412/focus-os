@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  type AiClarificationOutput,
   type AiMetadata,
   type AiTaskUpdateOutput,
   type AiUsage,
@@ -19,6 +20,7 @@ import { promptVersions } from "./prompts";
 import {
   type AIProvider,
   AiProviderError,
+  type ClarifyTaskInput,
   type DecomposeInput,
   DeepSeekProvider,
   type NudgeInput,
@@ -49,6 +51,13 @@ export type FollowupTaskSnapshot = {
   targetDate: string | null;
   originalEstimateMin: number | null;
   remainingMin: number | null;
+};
+
+type ClarificationField = AiClarificationOutput["questions"][number]["field"];
+
+export type GeneratedClarificationQuestion = {
+  field: ClarificationField;
+  question: string;
 };
 
 function disabledMetadata(reason: string): AiMetadata {
@@ -536,6 +545,98 @@ export async function interpretInboxFollowup(
   }
 }
 
+function missingClarificationFields(
+  task: FollowupTaskSnapshot,
+): Array<"estimate" | "deadline" | "category" | "completion"> {
+  const missing: Array<"estimate" | "deadline" | "category" | "completion"> =
+    [];
+  if (task.originalEstimateMin == null) missing.push("estimate");
+  if (task.deadlineKind === "none" && task.targetDate == null)
+    missing.push("deadline");
+  if (!task.category?.trim()) missing.push("category");
+  if (!task.description?.trim()) missing.push("completion");
+  return missing;
+}
+
+export async function generateClarificationQuestions(
+  client: SupabaseClient,
+  options: {
+    task: FollowupTaskSnapshot;
+    draft: ParsedInboxDraft | null;
+    profile: AiProfile;
+    runtime: AiRuntime;
+    provider?: AIProvider;
+    now?: Date;
+  },
+): Promise<GeneratedClarificationQuestion[] | null> {
+  const missingFields = missingClarificationFields(options.task);
+  if (missingFields.length === 0) return [];
+  const provider = providerFor(options.runtime, options.provider);
+  if (!provider || !options.profile.aiConsent) return null;
+
+  const now = options.now ?? new Date();
+  const localDate = formatDateInTimeZone(now, options.profile.timezone);
+  const input: ClarifyTaskInput = {
+    taskId: options.task.id,
+    title: options.task.title,
+    description: options.task.description,
+    category: options.task.category,
+    deadlineKind: options.task.deadlineKind,
+    deadlineLocalDate: options.task.deadlineLocalDate,
+    targetDate: options.task.targetDate,
+    originalEstimateMin: options.task.originalEstimateMin,
+    missingFields,
+    assumptions: options.draft?.assumptions.slice(0, 10) ?? [],
+    localDate,
+    timezone: options.profile.timezone,
+  };
+  let requestId: string | null = null;
+  try {
+    requestId = await reserveAiCall(client, {
+      runtime: options.runtime,
+      operation: "clarifyTask",
+      promptVersion: promptVersions.clarifyTask,
+      localDate,
+    });
+    const result = await provider.clarifyTask(input);
+    const allowed = new Set<ClarificationField>(missingFields);
+    const seen = new Set<string>();
+    const questions = result.data.questions.filter((question) => {
+      const normalized = question.question.replace(/\s+/g, "").trim();
+      if (!allowed.has(question.field) || seen.has(normalized)) return false;
+      seen.add(normalized);
+      return true;
+    });
+    if (questions.length === 0)
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
+    await finishAiCall(client, {
+      requestId,
+      status: "completed",
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      fallbackReason: null,
+    });
+    return questions;
+  } catch (error) {
+    if (requestId) {
+      const providerError = error instanceof AiProviderError ? error : null;
+      await finishAiCall(client, {
+        requestId,
+        status: "failed",
+        usage: providerError?.usage ?? null,
+        latencyMs: providerError?.latencyMs ?? 0,
+        fallbackReason: safeFallbackReason(error),
+      });
+    }
+    return null;
+  }
+}
+
 function recommendationCandidates(
   snapshot: DecisionSnapshot,
   result: DecisionResult,
@@ -645,6 +746,13 @@ export async function enhanceRecommendation(
         result.latencyMs,
         result.usage,
       );
+    if (!acceptableNudge(result.data.nudge))
+      throw new AiProviderError(
+        "invalid_output",
+        false,
+        result.latencyMs,
+        result.usage,
+      );
     await finishAiCall(client, {
       requestId,
       status: "completed",
@@ -741,14 +849,14 @@ export function deterministicMicroActions(task: {
 }
 
 const localNudges = [
-  "你唔係做唔切，你係一路扮睇唔到。",
-  "再滑手機，件事就會喺度笑你。",
-  "藉口講夠未？做完先准扮忙。",
-  "你以為避開咗，其實只係將痛苦延期兼加價。",
-  "喂，手機冇欠你，份工作先會炒你。",
-  "唔做都得，後果會準時嚟搵你。",
-  "你同拖延症咁齊心，件事真係多謝你。",
-  "你避得過個任務，避唔過個死線。",
+  "仲撚未開始？你係咪等件事自己識做？",
+  "拖到咁真係好撚離譜，而家即刻開工。",
+  "咪撚再扮忙啦，成件事畀你拖到臭晒。",
+  "你個拖延藉口真係撚廢到笑，做咗先講。",
+  "再撚拖落去，個死線就真係追到你氣都喘。",
+  "屌，仲喺度避？開咗個任務先再扮可憐。",
+  "你唔係冇時間，你係懶到扮撚晒睇唔到。",
+  "再滑手機，件事就真係畀你拖到仆街。",
 ];
 
 function localNudge(seed: string) {
@@ -759,9 +867,11 @@ function localNudge(seed: string) {
 }
 
 function acceptableNudge(value: string) {
-  return !/(乞兒|下世|去死|死啦|自殺|輟學|退學|殘廢|智障|弱智|白痴|廢柴)/i.test(
-    value,
-  );
+  const prohibited =
+    /(下世|去死|自殺|殺死|殺你|強姦|強暴|性侵|輟學|退學|殘廢|智障|弱智|白痴)/i.test(
+      value,
+    );
+  return !prohibited && /(屌|撚|仆街)/i.test(value);
 }
 
 export async function generateNudge(

@@ -114,7 +114,7 @@ AI 預設關閉。使用者需在 `/settings` 明確同意後，系統才會把�
 
 `/inbox` 的「整理成草稿」會把原文轉成可修改的標題、說明、類別、承諾、估時及日期。相對日期會顯示實際日期供確認；「下星期五交報告」可存為真實期限草稿，只有「下星期五」則存成獨立建議目標日期。解析失敗不會丟失原文。
 
-`/focus` 不再顯示任務分段建議。任務名稱下方會顯示一句根據期限風險、剩餘候選與容量生成的毒舌廣東話提醒，旁邊的「換句鬧我」會要求 AI 重新生成；AI 不可用時改用不同的本地句子。建議原因則保持為一句短句。任務卡提供「完成任務」與「結束專注」；選擇結束但未完成時，必須輸入本次進度，系統會在資料庫交易中保存筆記而不改動任務狀態。選擇完成則把任務標記為 completed，並把剩餘工時設為 0。
+`/focus` 不再顯示任務分段建議。任務名稱下方會顯示一句根據期限風險、剩餘候選與容量生成的毒舌廣東話提醒，旁邊的「換句鬧我」會要求 AI 重新生成；提醒必須包含廣東話粗口並直接指向拖延行為，AI 太禮貌或格式不合規時會改用本地粗口句。建議原因則保持為一句短句。任務卡提供「完成任務」與「結束專注」；選擇結束但未完成時，必須輸入本次進度，系統會在資料庫交易中保存筆記而不改動任務狀態。選擇完成則把任務標記為 completed，並把剩餘工時設為 0。
 
 伺服器設定：
 
@@ -225,6 +225,34 @@ pnpm test:calendar-risk-estimation
 | `POST /api/v1/inbox/:id/follow-up` | 解讀回答、驗證 patch、交易式更新任務及跟進狀態 |
 
 桌面及手機證據保存在 [`docs/acceptance/dev-028/`](docs/acceptance/dev-028/)。
+
+## DEV-021–023 PWA、資料控制與 MVP 驗收
+
+`/focus` 與 `/settings` 會註冊版本化 Service Worker；只快取不含私人資料的離線 shell 及靜態資產，不快取 API、Auth 或私人 SSR HTML。最近推薦摘要與原文 outbox 使用按帳戶隔離的 IndexedDB namespace。離線時可重新載入 `/offline.html` 查看上次推薦及保存原文；恢復連線或返回前景後以原始 UUID 重送，資料庫冪等回執保證只建立一筆收件匣項目。登出、帳戶切換或刪除帳戶時會清除本機私人快取。Vercel Functions 以 `vercel.json` 固定在東京 `hnd1`，與 Supabase 測試專案同區；AI 追問在建立任務回應後背景生成，不阻塞按鈕。
+
+`/settings` 提供資料 JSON 下載。帳戶刪除要求重新輸入密碼及 `DELETE MY ACCOUNT`；已連接 Google 時先撤銷 token，撤銷失敗會阻止刪除。成功後以 Supabase Auth cascade 清除所有個人資料。
+
+新增設定：
+
+```dotenv
+APP_ENV=local
+APP_ORIGIN=http://localhost:3000
+```
+
+新增 API：
+
+| Method + Path | 行為 |
+| --- | --- |
+| `GET /api/v1/export` | 下載不含 token／授權秘密的帳戶 JSON |
+| `DELETE /api/v1/account` | 密碼重新驗證、Google 撤銷、Auth 帳戶 cascade 刪除 |
+
+本機資料復原演練可執行：
+
+```sh
+pnpm test:backup
+```
+
+環境隔離、保留期限、備份證據、Vercel Preview 的 Shortcuts 憑證清理及尚未完成的實機／Production 檢查見 [部署與資料控制](docs/deployment.md)；完整 FR/T/NFR 矩陣見 [DEV-021–023 驗收](docs/acceptance/dev-021-023/README.md)。
 
 ## DEV-004 Google Calendar PoC
 

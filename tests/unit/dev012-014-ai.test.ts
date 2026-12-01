@@ -24,6 +24,7 @@ import {
   conciseRecommendationReason,
   deterministicMicroActions,
   enhanceRecommendation,
+  generateClarificationQuestions,
   generateNudge,
 } from "../../src/server/ai/service";
 import { snapshotHash } from "../../src/server/services/assessments";
@@ -136,7 +137,7 @@ function recommendationOutput(
     suggestedMinutes: 20,
     completionCriteria: "已寫下一個可用的標題",
     reason: "先保障較近的真實期限",
-    nudge: "喂，期限殺到啦，快啲開工唔好再拖！",
+    nudge: "屌，期限殺到啦，快啲開工唔好再拖！",
     microActions: [
       {
         text: "打開文件",
@@ -161,14 +162,67 @@ function fakeProvider(overrides: Partial<AIProvider> = {}): AIProvider {
     ),
     decompose: vi.fn(),
     nudge: vi.fn(async () =>
-      aiResult({ nudge: "喂，再拖就等件事自己完成啦！" }),
+      aiResult({ nudge: "屌，再拖就等件事自己完成啦！" }),
     ),
     updateTask: vi.fn(),
+    clarifyTask: vi.fn(),
     ...overrides,
   };
 }
 
 describe("DEV-012 AI provider reliability", () => {
+  it("generates task-specific clarification questions with AI", async () => {
+    const client = fakeClient();
+    const provider = fakeProvider({
+      clarifyTask: vi.fn(async () =>
+        aiResult({
+          questions: [
+            {
+              field: "completion" as const,
+              question: "客戶報告要包含哪些章節，才算可以直接交付？",
+            },
+            {
+              field: "estimate" as const,
+              question: "寫完客戶報告的資料整理與初稿，各需要多少時間？",
+            },
+          ],
+        }),
+      ),
+    });
+    const questions = await generateClarificationQuestions(client, {
+      task: {
+        id: eligibleTaskId,
+        title: "客戶報告",
+        description: null,
+        category: "工作",
+        deadlineKind: "none",
+        deadlineLocalDate: null,
+        targetDate: null,
+        originalEstimateMin: null,
+        remainingMin: null,
+      },
+      draft: parseTaskText("整理客戶報告", {
+        now,
+        timezone: "Asia/Hong_Kong",
+      }),
+      profile: { aiConsent: true, timezone: "Asia/Hong_Kong" },
+      runtime,
+      provider,
+      now,
+    });
+    expect(questions).toEqual([
+      {
+        field: "completion",
+        question: "客戶報告要包含哪些章節，才算可以直接交付？",
+      },
+      {
+        field: "estimate",
+        question: "寫完客戶報告的資料整理與初稿，各需要多少時間？",
+      },
+    ]);
+    expect(provider.clarifyTask).toHaveBeenCalledOnce();
+  });
+
   it("changes the assessment snapshot when AI consent changes", () => {
     const input = snapshot([task(eligibleTaskId)]);
     const withoutConsent = {
@@ -200,7 +254,7 @@ describe("DEV-012 AI provider reliability", () => {
                     suggestedMinutes: 5,
                     completionCriteria: "第一點已寫下",
                     reason: "先開始最小步驟",
-                    nudge: "喂，唔好再拖，先寫第一點啦！",
+                    nudge: "屌，唔好再拖，先寫第一點啦！",
                     microActions: [
                       {
                         text: "打開文件",
@@ -458,7 +512,7 @@ describe("DEV-012/014 AI decision validation", () => {
     });
 
     expect(enhanced.result.recommendation.taskId).toBe(secondTaskId);
-    expect(enhanced.result.recommendation.nudge).toContain("唔好再拖");
+    expect(enhanced.result.recommendation.nudge).toContain("再拖");
     expect(enhanced.result.recommendation.riskLevel).toBe(
       deterministic.candidates.find(
         (candidate) => candidate.taskId === secondTaskId,
@@ -600,6 +654,58 @@ describe("DEV-014 sharp Cantonese nudge", () => {
     });
     expect(result.nudge).toContain("再拖");
     expect(result.ai.used).toBe(true);
+  });
+
+  it("accepts raw Cantonese profanity when it targets procrastination", async () => {
+    const result = await generateNudge(fakeClient(), {
+      input: {
+        taskTitle: "交客戶報告",
+        category: "工作",
+        risk: "high",
+        remainingMinutes: 120,
+        availableMinutes: 60,
+        candidateCount: 1,
+        nearestDeadline: "2026-12-08",
+        previousNudge: null,
+        variationSeed: "variation-profanity",
+      },
+      profile: { aiConsent: true, timezone: "Asia/Hong_Kong" },
+      runtime,
+      provider: fakeProvider({
+        nudge: vi.fn(async () =>
+          aiResult({ nudge: "屌，仲撚扮忙？即刻開工做報告先講。" }),
+        ),
+      }),
+      now,
+    });
+    expect(result.ai.used).toBe(true);
+    expect(result.nudge).toContain("撚");
+  });
+
+  it("rejects a sanitised nudge and uses the profane local fallback", async () => {
+    const result = await generateNudge(fakeClient(), {
+      input: {
+        taskTitle: "交客戶報告",
+        category: "工作",
+        risk: "high",
+        remainingMinutes: 120,
+        availableMinutes: 60,
+        candidateCount: 1,
+        nearestDeadline: "2026-12-08",
+        previousNudge: null,
+        variationSeed: "variation-too-polite",
+      },
+      profile: { aiConsent: true, timezone: "Asia/Hong_Kong" },
+      runtime,
+      provider: fakeProvider({
+        nudge: vi.fn(async () =>
+          aiResult({ nudge: "請盡快開始處理客戶報告，不要再拖延。" }),
+        ),
+      }),
+      now,
+    });
+    expect(result.ai.used).toBe(false);
+    expect(result.nudge).toMatch(/(屌|撚|仆街)/);
   });
 
   it("rejects prohibited humiliation and falls back locally", async () => {

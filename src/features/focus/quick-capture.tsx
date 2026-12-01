@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { ParsedInboxDraft } from "@/contracts/ai";
 import type { InboxKind, InboxStatus } from "@/contracts/domain";
 import { formatDraftDate } from "@/domain/tasks/text-parser";
+import { enqueueInboxCapture } from "@/features/pwa/private-cache";
 
 type CapturedItem = {
   id: string;
@@ -49,38 +50,86 @@ async function request<T>(path: string, init: RequestInit) {
   return body.data;
 }
 
-export function QuickCapture() {
+class CaptureRequestError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+async function saveCapture(rawText: string, mutationId: string) {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/inbox", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": mutationId,
+      },
+      body: JSON.stringify({ rawText, kind: "unsorted" }),
+    });
+  } catch (error) {
+    throw new CaptureRequestError(
+      error instanceof Error ? error.message : "網絡連線失敗",
+      true,
+    );
+  }
+  const body = (await response
+    .json()
+    .catch(() => null)) as ApiResponse<CapturedItem> | null;
+  if (!response.ok || !body?.data)
+    throw new CaptureRequestError(
+      body?.error?.message ?? "未能保存原文。",
+      response.status >= 500 || response.status === 429,
+    );
+  return body.data;
+}
+
+export function QuickCapture({ userId }: { userId: string }) {
   const [rawText, setRawText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [parsing, setParsing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [parsed, setParsed] = useState<ParsedResult | null>(null);
   const [createdTask, setCreatedTask] = useState<CreatedTask | null>(null);
   const [createdFollowUps, setCreatedFollowUps] = useState<FollowUpItem[]>([]);
+  const [clarificationsPending, setClarificationsPending] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
 
+  useEffect(() => {
+    function handleFlushed() {
+      setFeedback({
+        type: "success",
+        message: "已恢復連線並把離線原文送到收件匣。",
+      });
+    }
+    window.addEventListener("focus-outbox-flushed", handleFlushed);
+    return () =>
+      window.removeEventListener("focus-outbox-flushed", handleFlushed);
+  }, []);
+
   async function capture(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = rawText;
-    if (!text.trim() || saving || creating) return;
+    if (!text.trim() || saving || parsing || creating) return;
 
     setSaving(true);
     setParsed(null);
     setCreatedTask(null);
     setCreatedFollowUps([]);
+    setClarificationsPending(false);
     setFeedback(null);
     try {
-      const item = await request<CapturedItem>("/api/v1/inbox", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: JSON.stringify({ rawText: text, kind: "unsorted" }),
-      });
+      const mutationId = crypto.randomUUID();
+      const item = await saveCapture(text, mutationId);
       setRawText("");
+      setSaving(false);
+      setParsing(true);
       setFeedback({
         type: "success",
         message: "已記下原文，正在整理成任務草稿…",
@@ -113,8 +162,26 @@ export function QuickCapture() {
             error instanceof Error ? error.message : "未能整理草稿。"
           } 原文已保存，可前往收件匣手動確認。`,
         });
+      } finally {
+        setParsing(false);
       }
     } catch (error) {
+      if (error instanceof CaptureRequestError && error.retryable) {
+        try {
+          await enqueueInboxCapture(userId, {
+            rawText: text,
+            mutationId: crypto.randomUUID(),
+          });
+          setRawText("");
+          setFeedback({
+            type: "success",
+            message: "暫時離線：原文已保存在這部裝置；恢復連線後只會上傳一次。",
+          });
+          return;
+        } catch {
+          // Keep the original text in the input when local storage is unavailable.
+        }
+      }
       setFeedback({
         type: "error",
         message:
@@ -128,7 +195,7 @@ export function QuickCapture() {
   }
 
   async function createTask() {
-    if (!parsed || creating || saving) return;
+    if (!parsed || creating || saving || parsing) return;
     setCreating(true);
     setFeedback(null);
     try {
@@ -139,6 +206,7 @@ export function QuickCapture() {
         task: CreatedTask;
         followUpItems?: FollowUpItem[];
         followUpWarning?: string | null;
+        clarificationsPending?: boolean;
       }>(`/api/v1/inbox/${parsed.item.id}/confirm`, {
         method: "POST",
         headers: {
@@ -160,13 +228,16 @@ export function QuickCapture() {
       setParsed(null);
       setCreatedTask(saved.task);
       setCreatedFollowUps(saved.followUpItems ?? []);
+      setClarificationsPending(saved.clarificationsPending === true);
       setFeedback({
         type: "success",
         message: saved.followUpWarning
           ? saved.followUpWarning
-          : saved.followUpItems && saved.followUpItems.length > 0
-            ? `已建立「${saved.task.title}」，另有 ${saved.followUpItems.length} 條 AI 追問在收件匣。`
-            : `已建立「${saved.task.title}」，不需要再填寫任務表。`,
+          : saved.clarificationsPending
+            ? `已建立「${saved.task.title}」，AI 追問會在背景整理，稍後可在收件匣查看。`
+            : saved.followUpItems && saved.followUpItems.length > 0
+              ? `已建立「${saved.task.title}」，另有 ${saved.followUpItems.length} 條 AI 追問在收件匣。`
+              : `已建立「${saved.task.title}」，不需要再填寫任務表。`,
       });
     } catch (error) {
       setFeedback({
@@ -200,8 +271,11 @@ export function QuickCapture() {
           autoComplete="off"
           disabled={saving || creating}
         />
-        <button type="submit" disabled={saving || creating || !rawText.trim()}>
-          {saving ? "整理中…" : "記下"}
+        <button
+          type="submit"
+          disabled={saving || parsing || creating || !rawText.trim()}
+        >
+          {saving ? "保存中…" : parsing ? "整理中…" : "記下"}
         </button>
       </form>
       {feedback && (
@@ -294,6 +368,8 @@ export function QuickCapture() {
             <Link className="secondary-button" href="/inbox">
               回答 {createdFollowUps.length} 條 AI 追問
             </Link>
+          ) : clarificationsPending ? (
+            <Link href="/inbox">稍後查看 AI 追問</Link>
           ) : null}
         </div>
       )}

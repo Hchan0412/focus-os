@@ -9,13 +9,16 @@ describe("待處理收件箱", () => {
       now: new Date("2026-12-01T04:00:00Z"),
       timezone: "Asia/Hong_Kong",
     });
-    const questions = clarificationQuestions(draft);
+    const questions = clarificationQuestions(draft, "整理客戶資料");
     expect(questions.map((item) => item.field)).toEqual([
       "estimate",
       "deadline",
       "completion",
     ]);
     expect(questions[0].question).toContain("多少時間");
+    expect(
+      questions.every((item) => item.question.includes("整理客戶資料")),
+    ).toBe(true);
   });
 
   it("AI 關閉時仍可用本地規則解讀推遲期限及補充估時", async () => {

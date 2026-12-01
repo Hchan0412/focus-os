@@ -27,9 +27,11 @@ export default async function Login({
           <p role="alert">
             {status === "config"
               ? "登入服務尚未設定。"
-              : status === "unavailable"
-                ? "暫時無法連接登入服務，請稍後再試。"
-                : "無法登入，請確認帳戶及密碼。"}
+              : status === "deleted"
+                ? "帳戶及個人資料已刪除，本機私人快取亦已清除。"
+                : status === "unavailable"
+                  ? "暫時無法連接登入服務，請稍後再試。"
+                  : "無法登入，請確認帳戶及密碼。"}
           </p>
         )}
         <button type="submit">登入</button>

@@ -63,8 +63,9 @@ test("DEV-013 one sentence auto-fills and creates a task", async ({
   await expect(
     page.getByText(new RegExp(`已建立「${taskTitle}」，`)),
   ).toBeVisible();
+  await expect(page.getByText(/AI 追問會在背景整理/)).toBeVisible();
   await expect(
-    page.getByRole("link", { name: /回答 \d+ 條 AI 追問/ }),
+    page.getByRole("link", { name: "稍後查看 AI 追問" }),
   ).toBeVisible();
 
   const tasks = await page.evaluate(async () => {
@@ -90,6 +91,7 @@ test("DEV-013 one sentence auto-fills and creates a task", async ({
   });
   if (task) {
     await page.goto(`/tasks?taskId=${task.id}`);
+    await page.getByRole("button", { name: "編輯任務", exact: true }).click();
     await expect(page.getByLabel("類別")).toHaveValue("工作");
     await page.screenshot({
       path: `docs/acceptance/dev-012-014/quick-capture-category-${info.project.name}.png`,

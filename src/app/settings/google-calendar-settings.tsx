@@ -247,9 +247,11 @@ export function GoogleCalendarSettings({
                     ? "需要重新授權"
                     : status.state === "not_connected"
                       ? "尚未連接"
-                      : status.state === "error"
-                        ? "同步失敗"
-                        : "設定未完成"}
+                      : status.state === "needs_sources"
+                        ? "已連接，待選來源"
+                        : status.state === "error"
+                          ? "同步失敗"
+                          : "設定未完成"}
         </span>
       </div>
       <p>

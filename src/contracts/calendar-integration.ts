@@ -20,6 +20,7 @@ export const calendarSyncStates = [
   "disabled",
   "configuration_required",
   "not_connected",
+  "needs_sources",
   "syncing",
   "ready",
   "stale",

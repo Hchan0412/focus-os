@@ -207,7 +207,7 @@ function derivedState(input: {
   if (input.latestRun?.status === "running") return "syncing";
 
   const selected = input.sources.filter((source) => source.selected);
-  if (selected.length === 0) return "not_connected";
+  if (selected.length === 0) return "needs_sources";
   if (selected.some((source) => source.status !== "healthy"))
     return selected.some((source) => source.lastSuccessAt)
       ? "incomplete"
@@ -894,7 +894,10 @@ export async function calendarSnapshotData(
   };
 }
 
-export async function disconnectGoogleCalendar(client: SupabaseClient) {
+export async function disconnectGoogleCalendar(
+  client: SupabaseClient,
+  options: { failOnRevocationError?: boolean } = {},
+) {
   const connection = (await loadConnection(client)) as ConnectionRow | null;
   if (!connection)
     throw new RequestProblem(404, "NOT_FOUND", "找不到 Google Calendar 連接");
@@ -904,7 +907,19 @@ export async function disconnectGoogleCalendar(client: SupabaseClient) {
       await revokeGoogleToken(refreshToken, timedFetch());
     } catch {
       // Local credentials are cleared even when Google revoke is temporarily unavailable.
+      if (options.failOnRevocationError)
+        throw new RequestProblem(
+          503,
+          "GOOGLE_REVOCATION_FAILED",
+          "Google 授權暫時未能撤銷；為避免遺失最後的有效憑證，帳戶尚未刪除。",
+        );
     }
+  } else if (options.failOnRevocationError) {
+    throw new RequestProblem(
+      503,
+      "GOOGLE_REVOCATION_FAILED",
+      "伺服器無法解密 Google 憑證，未能安全撤銷授權。",
+    );
   }
   accessTokens.delete(connection.id);
   const { data, error } = await client.rpc("revoke_google_calendar_connection");

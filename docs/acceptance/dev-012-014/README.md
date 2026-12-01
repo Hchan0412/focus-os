@@ -11,8 +11,8 @@ Status: implemented and locally verified on 2026-12-01; owner acceptance pending
 - Confirming a work item from the inbox defaults it to a personal, ready task; invitation items remain unaccepted until the user chooses otherwise.
 - A relative date such as “下星期三” is shown as the resolved local date before the user saves it.
 - `/focus`: the task-segmentation helper is removed; the card provides “完成任務” and “結束專注”.
-- The recommendation reason is reduced to one short sentence, and a witty Cantonese nudge appears below the task title.
-- “換句鬧我” requests a new AI-generated nudge and falls back to a different local roast when AI is unavailable.
+- The recommendation reason is reduced to one short sentence, and a blunt Cantonese nudge appears below the task title.
+- “換句鬧我” requests a new AI-generated nudge. Every nudge must contain Cantonese profanity; sanitised or invalid output falls back to a profane local sentence.
 - Ending focus without completion requires a progress note, which is saved in its own database record.
 - With AI disabled, unavailable, rate-limited, timed out or invalid, the same workflows return deterministic local results.
 
@@ -42,6 +42,20 @@ Status: implemented and locally verified on 2026-12-01; owner acceptance pending
 - [Quick-capture filled card, mobile](quick-capture-filled-mobile.png)
 - [AI-filled category in task editor, desktop](quick-capture-category-desktop.png)
 - [December 3 work appears in Focus instead of no-action](dec3-recommendation-desktop.png)
+## 2026-12-02 profanity update
+
+The owner requested stronger language. The provider prompt now allows and requires
+one of the Cantonese profane terms 屌, 撚 or 仆街. Validation rejects a sanitised
+AI sentence, and the local fallback also contains profanity. This applies only to
+the procrastination reminder and still excludes protected-group slurs, explicit
+threats, sexual violence and encouragement of self-harm or suicide.
+
+Live DeepSeek output after the update:
+
+> 屌，12月1號就交貨，你仲磨磨蹭蹭唔開工，份簡報撚都未掂，到時仆街收場係你自己攞嚟。
+
+The screenshot is intentionally excluded because it also contained a personal
+task title.
 
 ## Known limits
 

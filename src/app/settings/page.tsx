@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { PwaRuntime } from "@/features/pwa/pwa-runtime";
+import { DataControls } from "@/features/settings/data-controls";
+import { SignOutButton } from "@/features/settings/sign-out-button";
 import { aiRuntime, publicAiStatus } from "@/server/ai/runtime";
-import { confirmTimezone, signOut } from "@/server/auth/actions";
+import { confirmTimezone } from "@/server/auth/actions";
 import { requireOwner } from "@/server/auth/session";
 import { getGoogleCalendarStatus } from "@/server/calendar/google-calendar-service";
 import { profileDto } from "@/server/repositories/rows";
@@ -88,9 +91,9 @@ export default async function Settings({
             開啟容量頁
           </Link>
         </div>
-        <form action={signOut}>
-          <button type="submit">登出</button>
-        </form>
+        <PwaRuntime userId={user.id} placement="settings" />
+        <DataControls />
+        <SignOutButton />
       </article>
     </>
   );

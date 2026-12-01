@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AutoFitHeading } from "@/components/auto-fit-text";
 import type { Device } from "@/contracts/domain";
+import type { CachedRecommendation } from "@/features/pwa/cache-model";
+import {
+  cacheAssessment,
+  loadCachedRecommendation,
+} from "@/features/pwa/private-cache";
+import { PwaRuntime } from "@/features/pwa/pwa-runtime";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
 import type { SessionView } from "@/server/services/sessions";
 import { FocusNudge } from "./focus-nudge";
@@ -22,6 +28,8 @@ function calendarRecommendationNotice(
     return "Google 日曆資料已過期；目前推薦以手動容量及最近成功資料計算。";
   if (calendar.state === "syncing")
     return "Google Calendar 正在同步；本次推薦先使用最近成功資料。";
+  if (calendar.state === "needs_sources")
+    return "Google 已連接，但尚未選擇日曆來源；目前使用手動容量。";
   if (calendar.state === "ready")
     return "已納入所選 Google 日曆的忙碌時段；空白日曆不代表全日可工作。";
   return null;
@@ -32,13 +40,35 @@ export function FocusCard({
   activeSession,
   deviceType,
   loadError,
+  userId,
 }: {
   assessment: AssessmentEnvelope | null;
   activeSession: SessionView | null;
   deviceType: Device;
   loadError?: string;
+  userId: string;
 }) {
   const [started, setStarted] = useState(activeSession !== null);
+  const [cached, setCached] = useState<CachedRecommendation | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadCache() {
+      if (assessment) {
+        const snapshot = await cacheAssessment(userId, assessment).then(() =>
+          loadCachedRecommendation(userId),
+        );
+        if (active) setCached(snapshot);
+        return;
+      }
+      const snapshot = await loadCachedRecommendation(userId);
+      if (active) setCached(snapshot);
+    }
+    void loadCache().catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [assessment, userId]);
 
   if (!started)
     return (
@@ -46,7 +76,8 @@ export function FocusCard({
         <h1 className="visually-hidden" id="focus-start-title">
           專注
         </h1>
-        <QuickCapture />
+        <PwaRuntime userId={userId} />
+        <QuickCapture userId={userId} />
         <button
           className="focus-start-button"
           type="button"
@@ -64,7 +95,7 @@ export function FocusCard({
         className="focus-result focus-result-with-capture"
         aria-live="polite"
       >
-        <QuickCapture />
+        <QuickCapture userId={userId} />
         <article
           aria-labelledby="focus-card-title"
           className="focus-card focus-result-card active_session"
@@ -125,18 +156,67 @@ export function FocusCard({
 
   if (!assessment || loadError)
     return (
-      <article aria-labelledby="focus-error-title" className="focus-card error">
-        <p className="card-kicker">暫時無法推薦</p>
-        <h2 id="focus-error-title">今日評估尚未建立</h2>
-        <p className="lead">
-          {loadError ?? "無法讀取推薦。你的任務與容量仍保存在伺服器。"}
-        </p>
-        <div className="actions">
-          <Link className="primary-link" href="/focus">
-            再試一次
-          </Link>
-        </div>
-      </article>
+      <section
+        className="focus-result focus-result-with-capture"
+        aria-live="polite"
+      >
+        <QuickCapture userId={userId} />
+        <article
+          aria-labelledby="focus-error-title"
+          className="focus-card error"
+        >
+          <p className="card-kicker">離線或暫時無法推薦</p>
+          <AutoFitHeading
+            className="focus-task-title"
+            id="focus-error-title"
+            text={
+              cached?.kind === "recommendation"
+                ? cached.taskTitle
+                : "今日評估尚未建立"
+            }
+          >
+            {cached?.kind === "recommendation"
+              ? cached.taskTitle
+              : "今日評估尚未建立"}
+          </AutoFitHeading>
+          {cached ? (
+            <>
+              <p className="lead">
+                這是最近一次成功保存的推薦，可能已經過期，不能代表最新任務或容量。
+              </p>
+              <dl className="focus-summary">
+                <div>
+                  <dt>上次原因</dt>
+                  <dd>{cached.reason}</dd>
+                </div>
+                <div>
+                  <dt>快取時間</dt>
+                  <dd>
+                    {new Intl.DateTimeFormat("zh-HK", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(cached.savedAt))}
+                  </dd>
+                </div>
+              </dl>
+              {cached.kind === "recommendation" ? (
+                <p className="calendar-recommendation-status">
+                  建議 {cached.suggestedMinutes} 分鐘 · {cached.nudge}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="lead">
+              {loadError ?? "無法讀取推薦。你的任務與容量仍保存在伺服器。"}
+            </p>
+          )}
+          <div className="actions">
+            <Link className="primary-link" href="/focus">
+              再試一次
+            </Link>
+          </div>
+        </article>
+      </section>
     );
 
   const { result } = assessment;
@@ -147,7 +227,7 @@ export function FocusCard({
       className="focus-result focus-result-with-capture"
       aria-live="polite"
     >
-      <QuickCapture />
+      <QuickCapture userId={userId} />
       <article
         aria-labelledby="focus-card-title"
         className={`focus-card focus-result-card ${result.kind}`}

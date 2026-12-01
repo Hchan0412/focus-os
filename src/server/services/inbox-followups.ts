@@ -5,9 +5,11 @@ import type {
   InboxFollowupContext,
 } from "@/contracts/inbox-followup";
 import { mutationHash, RequestProblem } from "@/lib/api/request";
+import type { AIProvider } from "@/server/ai/provider";
 import { aiRuntime } from "@/server/ai/runtime";
 import {
   type FollowupTaskSnapshot,
+  generateClarificationQuestions,
   interpretInboxFollowup,
 } from "@/server/ai/service";
 import {
@@ -24,33 +26,54 @@ type ClarificationQuestion = {
 
 export function clarificationQuestions(
   draft: ParsedInboxDraft | null,
+  taskTitle = "這項工作",
 ): ClarificationQuestion[] {
   if (!draft) return [];
+  const title = Array.from(taskTitle.trim() || "這項工作")
+    .slice(0, 60)
+    .join("");
+  let seed = 0;
+  for (const character of title)
+    seed = (seed * 31 + character.charCodeAt(0)) | 0;
+  const choose = (variants: string[]) =>
+    variants[Math.abs(seed) % variants.length];
   const questions: ClarificationQuestion[] = draft.assumptions
     .filter((assumption) => assumption.startsWith("待確認："))
     .map((assumption) => ({
       field: "ai_unknown",
-      question: `請補充「${assumption.slice(4)}」的資料，讓我可以完善任務。`,
+      question: `「${title}」還缺少「${assumption.slice(4)}」；請用你之後真的會用來判斷的資料補充。`,
     }));
   if (draft.originalEstimateMin == null)
     questions.push({
       field: "estimate",
-      question: "這項工作大約需要多少時間？請提供小時或分鐘數。",
+      question: choose([
+        `你估計完成「${title}」實際需要多少時間？可用「45 分鐘」或「2 小時」回答。`,
+        `為「${title}」預留多少時間才算合理？請給一個可核對的分鐘或小時數。`,
+      ]),
     });
   if (draft.deadlineKind === "none" && draft.targetDate == null)
     questions.push({
       field: "deadline",
-      question: "這項工作需要哪一天完成？它是真實期限，還是建議目標日期？",
+      question: choose([
+        `「${title}」最晚要在哪一天完成？請說明這是真實期限，還是你希望達成的目標日期。`,
+        `你想哪一天看到「${title}」完成？同時請確認日期屬於真實期限還是建議目標。`,
+      ]),
     });
   if (draft.category == null)
     questions.push({
       field: "category",
-      question: "這項工作屬於哪個類別？例如工作、學業、個人或社交。",
+      question: choose([
+        `「${title}」最接近哪一類？例如工作、學業、個人或社交。`,
+        `之後整理「${title}」時，應歸入哪個類別？`,
+      ]),
     });
   if (!draft.description)
     questions.push({
       field: "completion",
-      question: "完成這項工作時，具體要交出或完成甚麼？",
+      question: choose([
+        `做到甚麼程度才算完成「${title}」？請描述最後要交出的成品或可核對結果。`,
+        `「${title}」完成時，你希望眼前具體多出甚麼成果？`,
+      ]),
     });
   return questions.slice(0, 3);
 }
@@ -61,9 +84,23 @@ export async function createTaskClarifications(
     sourceInboxId: string;
     taskId: string;
     draft: ParsedInboxDraft | null;
+    task: FollowupTaskSnapshot;
+    profile: { aiConsent: boolean; timezone: string };
+    runtime: ReturnType<typeof aiRuntime>;
+    provider?: AIProvider;
   },
 ) {
-  const questions = clarificationQuestions(input.draft);
+  const aiQuestions = await generateClarificationQuestions(client, {
+    task: input.task,
+    draft: input.draft,
+    profile: input.profile,
+    runtime: input.runtime,
+    provider: input.provider,
+  });
+  const questions =
+    aiQuestions && aiQuestions.length > 0
+      ? aiQuestions
+      : clarificationQuestions(input.draft, input.task.title);
   if (questions.length === 0) return [];
   const { data, error } = await client.rpc("create_task_clarifications", {
     p_source_inbox_id: input.sourceInboxId,

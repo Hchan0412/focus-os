@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  AiClarificationOutput,
   AiDecompositionOutput,
   AiNudgeOutput,
   AiParseOutput,
@@ -8,6 +9,7 @@ import type {
   AiUsage,
 } from "@/contracts/ai";
 import {
+  aiClarificationOutput,
   aiDecompositionOutput,
   aiNudgeOutput,
   aiParseOutput,
@@ -17,6 +19,7 @@ import {
 import type { Device } from "@/contracts/domain";
 import type { RiskLevel as DecisionRiskLevel } from "@/domain/decision/types";
 import {
+  clarifyTaskSystemPrompt,
   decomposeSystemPrompt,
   nudgeSystemPrompt,
   parseTaskSystemPrompt,
@@ -126,6 +129,21 @@ export type TaskUpdateInput = {
   timezone: string;
 };
 
+export type ClarifyTaskInput = {
+  taskId: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  deadlineKind: "none" | "hard" | "soft";
+  deadlineLocalDate: string | null;
+  targetDate: string | null;
+  originalEstimateMin: number | null;
+  missingFields: Array<"estimate" | "deadline" | "category" | "completion">;
+  assumptions: string[];
+  localDate: string;
+  timezone: string;
+};
+
 export interface AIProvider {
   parseTask(input: ParseTaskInput): Promise<AiCallResult<AiParseOutput>>;
   recommend(
@@ -136,6 +154,9 @@ export interface AIProvider {
   ): Promise<AiCallResult<AiDecompositionOutput>>;
   nudge(input: NudgeInput): Promise<AiCallResult<AiNudgeOutput>>;
   updateTask(input: TaskUpdateInput): Promise<AiCallResult<AiTaskUpdateOutput>>;
+  clarifyTask(
+    input: ClarifyTaskInput,
+  ): Promise<AiCallResult<AiClarificationOutput>>;
 }
 
 type FetchLike = typeof fetch;
@@ -380,6 +401,34 @@ export class DeepSeekProvider implements AIProvider {
       },
       aiTaskUpdateOutput,
       900,
+    );
+  }
+
+  clarifyTask(input: ClarifyTaskInput) {
+    return this.completeJson(
+      "clarifyTask",
+      promptVersions.clarifyTask,
+      clarifyTaskSystemPrompt,
+      {
+        ...input,
+        constraints: {
+          minimumQuestions: 1,
+          maximumQuestions: 3,
+          askOnlyMissingFields: true,
+          uniqueWording: true,
+          taskSpecificWording: true,
+        },
+        outputSchema: {
+          questions: [
+            {
+              field: "estimate|deadline|category|completion|context",
+              question: "one task-specific Traditional Chinese question",
+            },
+          ],
+        },
+      },
+      aiClarificationOutput,
+      600,
     );
   }
 
