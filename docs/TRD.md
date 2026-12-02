@@ -1,8 +1,8 @@
 # FOCUS OS — Web-first Technical Requirements Document
 
-- Version: 2.2
+- Version: 2.4
 - Date: 2026-12-02
-- Status: 開發基準（容量政策改為日曆空檔守門，推薦不再要求每日工作分鐘）
+- Status: 開發基準（邀請制 Google 自動開戶；容量政策改為日曆空檔守門）
 - Audience: Coding Agent / 開發者 / 產品擁有人
 - Suggested repository path: `docs/TRD.md`
 - Language: 繁體中文；程式識別符使用英文
@@ -39,7 +39,7 @@
 | FR-12 | 透過 Google Calendar API v3 及 OAuth 2.0 整合主要 Google 日曆，優先以 FreeBusy 只讀取選定日曆的忙碌時段；不新增、修改或刪除行程。 |
 | FR-13 | 跨裝置資料一致，避免重複工時及相互衝突的活躍工作階段。 |
 | FR-14 | 不安排興趣及娛樂時間；空檔由日曆忙碌區間自動推導，不要求每日申報工作分鐘。日曆空白只表示沒有已知佔用，不代表保證完成指定工作量。 |
-| FR-15 | 先個人使用，保留將來公開的安全架構。 |
+| FR-15 | 先以 owner 加邀請制帳戶運作；只有 owner 批准且以相同 email 完成 Google 身分驗證的人可首次建立 FOCUS 帳戶，保留將來公開的安全架構。 |
 
 ### 1.2 MVP 與非目標
 
@@ -52,7 +52,7 @@ MVP 完整版須涵蓋 FR-01 至 FR-15；允許先完成不連日曆的核心 al
 | UI | Next.js App Router、React、TypeScript strict、Tailwind CSS；shadcn/ui 按需要採用 |
 | Backend | Next.js Route Handlers，Node.js runtime；server-only service modules |
 | Database | Supabase PostgreSQL，SQL migrations，RLS |
-| Authentication | Supabase Auth，SSR cookie session；個人版只允許指定帳戶註冊/登入 |
+| Authentication | Supabase Auth，Google OAuth 為主要登入方式，SSR cookie session；owner 或已接受邀請的會員；電郵密碼只作既有帳戶遷移與本機測試備援 |
 | Sync | Supabase Realtime 作為失效通知；重新取得伺服器權威資料 |
 | Validation | Zod（API、AI、環境變數），資料庫 constraints |
 | AI | DeepSeek API，透過可替換 AIProvider adapter |
@@ -114,6 +114,7 @@ Domain 不依賴 React、Supabase、網絡或系統時間；注入 `now`、timez
 |---|---|
 | `/focus` | 預設首頁：一項工作、具體下一步、原因、建議分鐘、完成條件、開始/幫我開始/切換 |
 | `/inbox` | 原文先保存，再解析；接受工作、邀請、靈感、待整理四類 |
+| `/onboarding/calendar` | 首次登入後的可略過日曆引導；時區已確認才進入 |
 | `/tasks` | 搜尋、編輯、封存、依賴、期限、工時及狀態 |
 | `/overview` | 風險與容量、取捨方案、資料不確定性；不是時間表 |
 | `/settings` | 時區、可用工時、日曆、AI 資料分享、匯出/刪除、登出 |
@@ -131,6 +132,7 @@ Focus state machine: `loading -> recommendation | no_action | needs_context | tr
 | Table | Fields（除共通欄位） |
 |---|---|
 | profiles | timezone, locale, default_daily_work_minutes nullable, estimation_factor, capacity_buffer, ai_consent, preferences jsonb |
+| account_invites | email, status, accepted_user_id nullable, accepted_at, revoked_at; owner 建立邀請，只有同 email 且具 Google identity 的 Auth user 可領取 |
 | inbox_items | raw_text, kind, status, parsed_draft jsonb, linked_task_id nullable, client_mutation_id |
 | tasks | title, description, category, status, commitment, deadline_kind, deadline_at, deadline_local_date, deadline_timezone, target_date, earliest_start_at, review_at, original_estimate_min, adjusted_estimate_min, remaining_min, importance, consequence, responsibility, long_term_value, interest, financial_amount nullable, currency nullable, allowed_devices, min_chunk_min, interruptible, block_reason, archived_at |
 | task_dependencies | task_id, depends_on_task_id; unique pair; 禁止自我依賴及循環 |
@@ -338,6 +340,7 @@ Google OAuth 預設只要求：
 
 ### 9.2 OAuth 與憑證
 
+- Supabase Auth 的 Google 登入只處理 `openid email profile` 身分與 FOCUS session；Google Calendar 的獨立授權只處理 FreeBusy 與 CalendarList read-only。使用者在 Google 登入後可看到可略過的日曆連接卡，但不得以登入授權取代日曆授權，也不得把日曆 token 當作登入憑證。Google Cloud 建議為登入與日曆各建立獨立 OAuth client，避免撤銷其中一項時牽連另一項。
 - Google 授權與 FOCUS OS 的 Supabase 登入完全獨立。Google OAuth 不得建立、取代或升級 FOCUS session；授權開始時必須由已驗證的 FOCUS session 建立短效、單次、伺服器端 `state → user` 交易，callback 以該交易綁定發起者，不依賴跨站 POST 的 session cookie。
 - 授權流程使用隨機、短效、單次使用的 `state`；若採用 PKCE，必須在伺服器端短暫保存 `code_verifier` 並於 callback 比對。Authorized redirect URI 必須與 Google Cloud Console 設定完全一致。
 - 初始授權使用 `access_type=offline`；需要確保取得 refresh token 時使用 `prompt=consent`。不得把 access token、refresh token、client secret 或 authorization code 放進前端、URL、Cookie、log、錯誤訊息或 AI prompt。
@@ -388,6 +391,9 @@ PoC 全部通過前，不得宣稱 FR-12 已完成，也不得把 Google provide
 
 - 所有表開啟 RLS；SELECT/INSERT/UPDATE/DELETE 分別限制 `auth.uid() = user_id`（INSERT/UPDATE 包含 WITH CHECK）。不允許跨帳戶關聯。使用 authenticated user client；service-role 只限經審查的必要後端操作，不可送到瀏覽器。RPC 預設 security invoker；若必須 definer，鎖定 search_path、最小 grant、明確檢查身份。
 - 個人版關閉公開註冊，限制帳戶；SSR cookie auth 使用官方方案，HTTPS/Secure/SameSite 合理配置；可變更請求檢查 Origin/CSRF，禁止任意 CORS。權限在每次 server request 驗證，不依靠 UI 隱藏。
+- 既有密碼帳戶切換至 Google 時必須把 Google identity 連到原有 `auth.users.id`，不得建立新 Auth user 後直接捨棄舊業務資料。Google callback 必須再次檢查 owner 或有效邀請會員資格。密碼備援只供既有帳戶遷移、本機測試或明確啟用的 break-glass，不可用來領取新邀請。
+- 邀請制首次開戶保留一般 Supabase sign-up 能力，但 FOCUS 的 access gate 只允許 owner 或已接受邀請的會員。邀請領取必須同時符合已確認 email、pending invite 及 Google identity；不得只憑 email/password 領取。未受邀 Auth session 必須被導回登入並清除 session。
+- 帳戶刪除的 Google 重新驗證使用短效、單次、加密且 HttpOnly 的伺服器意圖，成功 exchange 後仍須確認與目前 owner ID 相同；fresh Google callback 不得被其他帳戶重用。撤銷日曆失敗時維持 fail-closed，不刪除帳戶。
 - 防 XSS：React 純文字 render，不信任模型 HTML/Markdown；連結協定 allowlist；設定 CSP、frame-ancestors、Referrer-Policy 等；不記錄 API key、cookie、token、行程原文。Prompt injection 防護不是授權機制，AI 無寫入權限。
 - Google OAuth client secret 及 token encryption key 只存在 server env；refresh token 只可密文落地，access token 不得持久化到 browser storage。OAuth state、authorization code、access token、refresh token 及 client secret 均不得出現在 log、analytics、support payload 或 DeepSeek request。
 - Google Calendar provider 只暴露最小 FreeBusy 介面，不實作 events insert/patch/delete。不得為 Shortcuts 新增 Vercel Automation Bypass Secret；既有 secret 按第 9.5 節核對用途及安全撤銷。
@@ -410,6 +416,10 @@ GOOGLE_CLIENT_SECRET=
 GOOGLE_OAUTH_REDIRECT_URI=
 GOOGLE_TOKEN_ENCRYPTION_KEY=
 GOOGLE_CALENDAR_SYNC_ENABLED=false
+AUTH_GOOGLE_ENABLED=true
+AUTH_PASSWORD_FALLBACK_ENABLED=false
+AUTH_REAUTH_SECRET=
+SUPABASE_SECRET_KEY=
 ```
 
 如 SDK 使用舊 anon key 命名，依實際版本調整；不得把 secret/service-role key 放 `NEXT_PUBLIC_*`。部署環境由 Zod 啟動驗證，秘密從 Git 排除。
@@ -455,8 +465,10 @@ GOOGLE_CALENDAR_SYNC_ENABLED=false
 | T20 | 無任何適合工作 | no_action，沒有虛構任務 |
 | T21 | Google OAuth 多帳戶隔離、state/PKCE、最小 scopes、多日曆選擇 | 不可與 Supabase 登入混淆；未選來源不讀取；無寫入 API |
 | T22 | Access token 更新、refresh token 撤銷、限流、超時及部分 FreeBusy 失敗 | token 安全更新或要求重授權；核心推薦不中斷且顯示資料狀態 |
+| T23 | Google 登入、既有 owner identity 連接、略過日曆、日曆撤銷、Google 帳戶刪除重新驗證 | 保持原 `auth.users.id` 與資料；未列 owner 被拒；略過日曆仍可使用核心功能；撤銷日曆不登出；重新驗證不得刪錯帳戶 |
+| T24 | Owner 邀請新 Google email、未受邀登入、密碼使用者嘗試領取邀請、撤銷邀請 | 同 email 且具 Google identity 才可首次啟用；email 或密碼本身不足；跨帳戶資料隔離；撤銷後下一次受保護請求被拒 |
 
-Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas、Google FreeBusy 正規化及重疊合併。Integration: local Supabase migrations/RLS/transaction/race/idempotency、mock AI provider、mock Google OAuth/FreeBusy provider、真實 Google PoC（受控 credentials）。E2E: Playwright login → inbox → focus → session → feedback → next recommendation；測 responsive/keyboard。實機驗證 iPhone PWA 安裝、儲存、鎖屏、Safari 差異，以及 Google OAuth 在 Mac／iPhone FOCUS OS 的一致性；不能以 Playwright WebKit 完全代替真機。CI 必跑 lint/typecheck/unit/integration/build，E2E 視環境執行並記錄結果。
+Unit: 純 domain fixtures、clock injection、排序、容量、估算、schemas、Google 登入路由與重新驗證意圖、Google FreeBusy 正規化及重疊合併。Integration: local Supabase migrations/RLS/transaction/race/idempotency、mock AI provider、mock Google OAuth/FreeBusy provider、真實 Google PoC（受控 credentials）。E2E: Playwright Google 或測試備援 login → inbox → focus → session → feedback → next recommendation；測 responsive/keyboard 及可略過日曆引導。實機驗證 iPhone PWA 安裝、儲存、鎖屏、Safari 差異，以及 Google OAuth 在 Mac／iPhone FOCUS OS 的一致性；不能以 Playwright WebKit 完全代替真機。CI 必跑 lint/typecheck/unit/integration/build，E2E 視環境執行並記錄結果。
 
 ## 13. Implementation roadmap and gates
 
@@ -519,6 +531,6 @@ ADR 檔案記錄 Context / Decision / Alternatives / Consequences / Verification
 
 ## 16. Coding Agent handover instruction
 
-> Read this entire TRD before editing code. Treat it as the current technical baseline. Inspect the repository first. Identify the earliest incomplete phase and implement only its next scoped task. Respect the no-rigid-schedule product rule, one actionable recommendation, explicit consent for switching or changing commitments, and server-side security boundaries. Keep Google Calendar authorization independent from Supabase authentication, request only the FreeBusy and CalendarList read-only scopes, never add calendar write operations, and do not resurrect or extend the frozen Shortcuts path without owner approval. Do not invent integration success. Report actual commands and test results, known limitations, changed files, and the next single development task.
+> Read this entire TRD before editing code. Treat it as the current technical baseline. Inspect the repository first. Identify the earliest incomplete phase and implement only its next scoped task. Respect the no-rigid-schedule product rule, one actionable recommendation, explicit consent for switching or changing commitments, and server-side security boundaries. Keep Google sign-in and Google Calendar authorization separate, preserve an existing owner's Auth UUID when linking identities, require the matching verified Google identity before claiming an account invitation, request only the FreeBusy and CalendarList read-only scopes, never add calendar write operations, and do not resurrect or extend the frozen Shortcuts path without owner approval. Do not invent integration success. Report actual commands and test results, known limitations, changed files, and the next single development task.
 
-**End of TRD v2.1.**
+**End of TRD v2.4.**

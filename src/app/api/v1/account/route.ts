@@ -9,9 +9,9 @@ import {
   requireSameOrigin,
 } from "@/lib/api/request";
 import { apiError, apiSuccess } from "@/lib/api/response";
+import { deleteOwnerAccount } from "@/server/auth/account-deletion";
 import { apiUser } from "@/server/auth/api";
-import { disconnectGoogleCalendar } from "@/server/calendar/google-calendar-service";
-import { databaseProblem } from "@/server/repositories/mutations";
+import { authMethods } from "@/server/auth/methods";
 
 export async function DELETE(request: NextRequest) {
   return handleApi(async (currentRequestId) => {
@@ -24,6 +24,12 @@ export async function DELETE(request: NextRequest) {
         authenticated.code,
         authenticated.message,
         { requestId: currentRequestId },
+      );
+    if (!authMethods().password)
+      throw new RequestProblem(
+        403,
+        "PASSWORD_REAUTH_DISABLED",
+        "此環境不提供密碼重新驗證",
       );
     const input = parseInput(accountDeleteInput, await jsonBody(request));
     if (!authenticated.user.email)
@@ -45,48 +51,8 @@ export async function DELETE(request: NextRequest) {
         "密碼不正確，帳戶尚未刪除。",
       );
 
-    let googleRevocation: "not_connected" | "revoked" = "not_connected";
-    try {
-      await disconnectGoogleCalendar(authenticated.client, {
-        failOnRevocationError: true,
-      });
-      googleRevocation = "revoked";
-    } catch (error) {
-      if (
-        error instanceof RequestProblem &&
-        error.code === "NOT_FOUND" &&
-        error.message.includes("Google Calendar")
-      ) {
-        googleRevocation = "not_connected";
-      } else {
-        throw error;
-      }
-    }
-
-    const { data, error } = await authenticated.client.rpc(
-      "delete_current_account",
-    );
-    if (error) throw databaseProblem(error);
-    if (
-      !data ||
-      typeof data !== "object" ||
-      data.ok !== true ||
-      data.deleted !== true
-    )
-      throw new RequestProblem(
-        409,
-        "ACCOUNT_DELETE_FAILED",
-        "帳戶資料未能完成刪除，請重新登入後再試。",
-      );
-    await authenticated.client.auth.signOut({ scope: "local" });
-    return apiSuccess(
-      {
-        deleted: true,
-        googleRevocation,
-        localCache: "client_requested_clear",
-        deletedAt: new Date().toISOString(),
-      },
-      { requestId: currentRequestId },
-    );
+    return apiSuccess(await deleteOwnerAccount(authenticated.client), {
+      requestId: currentRequestId,
+    });
   });
 }

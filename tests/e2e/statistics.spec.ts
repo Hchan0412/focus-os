@@ -5,9 +5,9 @@ async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("電郵").fill(process.env.E2E_OWNER_EMAIL ?? "");
   await page.getByLabel("密碼").fill(process.env.E2E_PASSWORD ?? "");
-  await page.getByRole("button", { name: "登入" }).click();
-  await page.waitForURL(/\/(focus|settings)$/);
-  if (page.url().endsWith("/settings")) {
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.waitForURL(/\/(focus|settings)(?:\?.*)?$/);
+  if (page.url().includes("/settings")) {
     await page.getByLabel("工作時區").fill("Asia/Hong_Kong");
     await page.getByRole("button", { name: "確認時區" }).click();
     await page.waitForURL(/\/focus$/);

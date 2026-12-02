@@ -2,7 +2,7 @@ import {
   type TaskDependencyView,
   TasksWorkspace,
 } from "@/features/tasks/tasks-workspace";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { taskDto } from "@/server/repositories/rows";
 
 export default async function Tasks({
@@ -10,7 +10,7 @@ export default async function Tasks({
 }: {
   searchParams: Promise<{ taskId?: string | string[] }>;
 }) {
-  const { client, timezone } = await requireOwner();
+  const { client, timezone } = await requireUser();
   const requestedTaskId = (await searchParams).taskId;
   const [taskResult, dependencyResult] = await Promise.all([
     client

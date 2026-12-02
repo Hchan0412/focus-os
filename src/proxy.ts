@@ -24,12 +24,14 @@ export const config = {
   matcher: [
     "/",
     "/login",
+    "/auth/callback",
     "/focus",
     "/inbox",
     "/tasks",
     "/capacity",
     "/overview",
     "/settings",
+    "/onboarding/calendar",
     "/dev/google-calendar-poc",
   ],
 };

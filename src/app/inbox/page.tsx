@@ -4,7 +4,7 @@ import {
   type InboxItemView,
   InboxWorkspace,
 } from "@/features/inbox/inbox-workspace";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { inboxDto } from "@/server/repositories/rows";
 import { deviceFromUserAgent } from "@/server/services/assessments";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@/server/services/overview";
 
 export default async function Inbox() {
-  const { client, timezone } = await requireOwner();
+  const { client, timezone } = await requireUser();
   const requestHeaders = await headers();
   let decisionPreparationError: string | undefined;
   try {

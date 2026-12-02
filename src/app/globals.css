@@ -99,6 +99,41 @@ h2 {
   font-weight: 750;
   margin: 0.5rem 0;
 }
+.fallback-heading {
+  margin-top: 1.5rem;
+  font-size: 1.35rem;
+}
+.invite-controls {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--edge);
+}
+.invite-list {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--edge);
+  border-top: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+.invite-row > div {
+  min-width: 0;
+}
+.invite-row strong,
+.invite-row small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.invite-row small {
+  color: var(--accent);
+}
 .auto-fit-text {
   display: block;
   width: 100%;
@@ -178,6 +213,10 @@ form button {
   justify-self: start;
   background: var(--accent);
   color: var(--surface);
+}
+.invite-row form {
+  flex: 0 0 auto;
+  margin: 0;
 }
 button:disabled,
 input:disabled,

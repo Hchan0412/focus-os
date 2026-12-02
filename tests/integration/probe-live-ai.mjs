@@ -22,8 +22,8 @@ try {
   await page.goto(`${baseURL}/login`);
   await page.getByLabel("電郵").fill(email);
   await page.getByLabel("密碼").fill(password);
-  await page.getByRole("button", { name: "登入" }).click();
-  await page.waitForURL(/\/(focus|settings)$/);
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.waitForURL(/\/(focus|settings)(?:\?.*)?$/);
 
   await page.goto(`${baseURL}/settings`);
   await page.getByLabel("工作時區").fill("Asia/Hong_Kong");

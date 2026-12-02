@@ -7,8 +7,8 @@ test("DEV-002 owner login, timezone, responsive navigation and logout", async ({
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("電郵").fill(process.env.E2E_OWNER_EMAIL ?? "");
   await page.getByLabel("密碼").fill(process.env.E2E_PASSWORD ?? "");
-  await page.getByRole("button", { name: "登入" }).click();
-  await page.waitForURL(/\/(focus|settings)$/);
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.waitForURL(/\/(focus|settings)(?:\?.*)?$/);
   await page.goto("/settings");
   await page.getByLabel("工作時區").fill("America/New_York");
   await page.getByRole("button", { name: "確認時區" }).click();

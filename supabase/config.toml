@@ -2,10 +2,21 @@ project_id = "focus-os"
 
 [auth]
 site_url = "http://localhost:3000"
-enable_signup = false
+enable_signup = true
 enable_anonymous_sign_ins = false
+enable_manual_linking = true
+additional_redirect_urls = [
+  "http://localhost:3201/auth/callback**",
+]
 
-# Keep the email provider enabled for pre-provisioned accounts.
-# The global auth.enable_signup setting disables public registration.
+# Keep email enabled for pre-provisioned password fallback accounts.
+# New public users still need a pending invite plus a Google identity.
 [auth.email]
 enable_signup = true
+
+[auth.external.google]
+enabled = true
+client_id = "env(AUTH_GOOGLE_LOGIN_CLIENT_ID)"
+secret = "env(AUTH_GOOGLE_LOGIN_CLIENT_SECRET)"
+redirect_uri = "http://127.0.0.1:24910/auth/v1/callback"
+skip_nonce_check = false

@@ -13,7 +13,18 @@ This document records the deployable configuration boundary, account data lifecy
 
 `APP_ENV`, `APP_ORIGIN`, `NEXT_PUBLIC_SUPABASE_URL` and `FOCUS_OWNER_ID` must be set independently for each deployed environment. `src/contracts/deployment.ts` rejects localhost or HTTP origins outside local/test and rejects shared app/Supabase origins or owner IDs when an environment set is audited.
 
-Account deletion does not require a service-role key. After password reauthentication and Google revocation, the authenticated server client calls `delete_current_account()`. That `SECURITY DEFINER` RPC derives the owner from `auth.uid()`, accepts no user ID parameter and deletes only the current Auth row; foreign keys cascade the owner's application rows.
+Account deletion does not require a service-role key. The primary flow uses a fresh Google sign-in, verifies a short-lived AES-GCM encrypted HttpOnly intent for the same owner, revokes Google Calendar access, then calls `delete_current_account()`. The authenticated password endpoint remains as a migration fallback while `AUTH_PASSWORD_FALLBACK_ENABLED=true`. The `SECURITY DEFINER` RPC derives the owner from `auth.uid()`, accepts no user ID parameter and deletes only the current Auth row; foreign keys cascade the owner's application rows.
+
+Google sign-in uses Supabase Auth with a dedicated OAuth client. Google Calendar uses a separate OAuth client and callback. Linking a Google identity during migration preserves the existing `auth.users.id`, so all task, session and calendar foreign keys remain intact. Disconnecting Calendar does not sign the user out.
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_ORIGIN` | Exact public app origin used to build `/auth/callback` |
+| `AUTH_GOOGLE_ENABLED` | Shows and permits Google sign-in |
+| `AUTH_PASSWORD_FALLBACK_ENABLED` | Allows password login and password deletion while account migration or local tests require it; Production should normally be `false` |
+| `AUTH_REAUTH_SECRET` | Server-only Base64 32-byte key for short-lived account-deletion reauthentication intents |
+| `SUPABASE_SECRET_KEY` | Server-only key used by the owner-only invite-management actions; never expose it to the browser |
+| `AUTH_GOOGLE_LOGIN_CLIENT_ID` / `AUTH_GOOGLE_LOGIN_CLIENT_SECRET` | Local Supabase Google Auth provider credentials from the dedicated Login OAuth client; never reuse the Calendar client |
 
 The Supabase organization now has two isolated projects:
 

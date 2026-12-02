@@ -8,9 +8,9 @@ test("DEV-022 @account-delete reauthenticates, revokes and cascades account dele
   await page.goto("/login");
   await page.getByLabel("電郵").fill(process.env.E2E_OWNER_EMAIL ?? "");
   await page.getByLabel("密碼").fill(process.env.E2E_PASSWORD ?? "");
-  await page.getByRole("button", { name: "登入" }).click();
-  await page.waitForURL(/\/(focus|settings)$/);
-  if (page.url().endsWith("/settings")) {
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.waitForURL(/\/(focus|settings)(?:\?.*)?$/);
+  if (page.url().includes("/settings")) {
     await page.getByLabel("工作時區").fill("Asia/Hong_Kong");
     await page.getByRole("button", { name: "確認時區" }).click();
     await page.waitForURL(/\/focus$/);
@@ -33,10 +33,10 @@ test("DEV-022 @account-delete reauthenticates, revokes and cascades account dele
 
   await page.goto("/settings");
   await page.getByText("刪除帳戶及所有個人資料").click();
-  await page.getByLabel("帳戶密碼").fill(process.env.E2E_PASSWORD ?? "");
+  await page.getByLabel("舊有帳戶密碼").fill(process.env.E2E_PASSWORD ?? "");
   await page.getByLabel(/DELETE MY ACCOUNT/).fill("DELETE MY ACCOUNT");
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "永久刪除我的帳戶" }).click();
+  await page.getByRole("button", { name: "使用舊密碼驗證並刪除" }).click();
   await expect(page).toHaveURL(/\/login\?status=deleted$/);
   await expect(
     page.getByText("帳戶及個人資料已刪除，本機私人快取亦已清除。"),

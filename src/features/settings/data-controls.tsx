@@ -1,7 +1,10 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { clearPrivateCache } from "@/features/pwa/private-cache";
+import {
+  deleteAccountWithGoogle,
+  deleteAccountWithPassword,
+} from "@/server/auth/actions";
 
 type ApiBody<T> = {
   data?: T;
@@ -15,10 +18,16 @@ async function responseBody<T>(response: Response) {
   return body;
 }
 
-export function DataControls() {
+export function DataControls({
+  googleReauthenticationAvailable,
+  passwordFallbackEnabled,
+}: {
+  googleReauthenticationAvailable: boolean;
+  passwordFallbackEnabled: boolean;
+}) {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [busy, setBusy] = useState<"export" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"export" | null>(null);
   const [message, setMessage] = useState<{
     error: boolean;
     text: string;
@@ -49,8 +58,8 @@ export function DataControls() {
   }
 
   async function deleteAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
     if (confirmation !== "DELETE MY ACCOUNT") {
+      event.preventDefault();
       setMessage({
         error: true,
         text: "請完全輸入 DELETE MY ACCOUNT 才可刪除。",
@@ -62,25 +71,7 @@ export function DataControls() {
         "這會永久刪除帳戶、任務、工時、日曆連接及本機私人快取。要繼續嗎？",
       )
     )
-      return;
-    setBusy("delete");
-    setMessage(null);
-    try {
-      const response = await fetch("/api/v1/account", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, confirmation }),
-      });
-      await responseBody<{ deleted: true }>(response);
-      await clearPrivateCache();
-      window.location.assign("/login?status=deleted");
-    } catch (error) {
-      setMessage({
-        error: true,
-        text: error instanceof Error ? error.message : "未能刪除帳戶。",
-      });
-      setBusy(null);
-    }
+      event.preventDefault();
   }
 
   return (
@@ -108,38 +99,58 @@ export function DataControls() {
       <details className="account-delete">
         <summary>刪除帳戶及所有個人資料</summary>
         <p>
-          刪除前會要求密碼重新驗證，並先撤銷已連接的 Google OAuth。若 Google
-          撤銷暫時失敗，帳戶不會被刪除，避免遺失仍有效的授權。
+          刪除前會要求重新驗證，並先撤銷已連接的 Google Calendar OAuth。若
+          Google 撤銷暫時失敗，帳戶不會被刪除，避免遺失仍有效的授權。
         </p>
         <form onSubmit={deleteAccount}>
-          <label>
-            帳戶密碼
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-          </label>
+          {passwordFallbackEnabled ? (
+            <label>
+              舊有帳戶密碼
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required={!googleReauthenticationAvailable}
+              />
+            </label>
+          ) : null}
           <label>
             輸入 <code>DELETE MY ACCOUNT</code> 確認
             <input
+              name="confirmation"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               autoComplete="off"
               required
             />
           </label>
-          <button
-            type="submit"
-            className="danger-button"
-            disabled={
-              busy !== null || !password || confirmation !== "DELETE MY ACCOUNT"
-            }
-          >
-            {busy === "delete" ? "撤銷及刪除中…" : "永久刪除我的帳戶"}
-          </button>
+          <div className="actions">
+            {googleReauthenticationAvailable ? (
+              <button
+                type="submit"
+                formAction={deleteAccountWithGoogle}
+                className="danger-button"
+                disabled={confirmation !== "DELETE MY ACCOUNT"}
+              >
+                使用 Google 驗證並刪除
+              </button>
+            ) : null}
+            {passwordFallbackEnabled ? (
+              <button
+                type="submit"
+                formAction={deleteAccountWithPassword}
+                className="danger-button"
+                disabled={!password || confirmation !== "DELETE MY ACCOUNT"}
+              >
+                使用舊密碼驗證並刪除
+              </button>
+            ) : null}
+          </div>
+          {!googleReauthenticationAvailable && !passwordFallbackEnabled ? (
+            <p role="alert">此環境沒有可用的重新驗證方式，帳戶刪除暫時停用。</p>
+          ) : null}
         </form>
       </details>
       {message ? (

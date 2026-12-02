@@ -1,9 +1,9 @@
 import { StatisticsWorkspace } from "@/features/overview/statistics-workspace";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { buildStatisticsView } from "@/server/services/statistics";
 
 export default async function Overview() {
-  const { client, timezone } = await requireOwner();
+  const { client, timezone } = await requireUser();
   let statistics = null;
   let statisticsError: string | undefined;
   try {

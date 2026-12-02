@@ -268,7 +268,7 @@ GOOGLE_OAUTH_REDIRECT_URI=http://localhost:3000/api/dev/google-calendar/callback
 
 不呼叫 Google API 的 OAuth／CalendarList／FreeBusy 客戶端測試可執行 `pnpm test:google-calendar`。
 
-## DEV-002 個人帳戶登入
+## AUTH-001 Google 登入與 DEV-002 密碼備援
 
 在專案根目錄使用已鎖定的 Supabase CLI 2.122.1。以下指令適用於 Apple Silicon Mac；CI 使用同一 CLI 的 Docker 執行環境。首次啟動需要下載服務。
 
@@ -279,8 +279,41 @@ pnpm exec supabase status
 ```
 
 1. 開啟狀態輸出中的本機 Studio，在 Authentication → Users → Add user → Create new user 建立自己的電郵密碼帳戶並確認電郵。複製該使用者的 UUID。專案已關閉公開及匿名註冊。
-2. 在專案根目錄建立 `.env.local`，將 `NEXT_PUBLIC_SUPABASE_URL` 設為本機 Project URL，`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 設為 Publishable key，`FOCUS_OWNER_ID` 設為上述 UUID。若已有環境檔，直接更新這三個欄位。管理員金鑰只用於本機帳戶管理。
-3. 啟動或重新啟動 `pnpm dev`，開啟 `/focus`。首次登入後會進入設定頁，確認瀏覽器建議的 IANA 時區，或自行修改。時區存於該 Supabase 使用者的 metadata；再次登入會沿用已確認的值。設定頁也提供登出。
-4. 在本機服務運作期間執行 `pnpm build` 再執行 `pnpm test:e2e`。測試程式會在本機建立兩個臨時帳戶、啟動獨立的正式版網站，並於結束後清理測試帳戶。完成開發後可用 `SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase stop` 停止服務。
+2. 在 Google Cloud 建立一個專門給 Supabase 登入使用的 **FOCUS OS Login** Web OAuth client。它的 Authorized redirect URI 是 Supabase Auth callback，不是 FOCUS OS 的 `/auth/callback`，例如 `http://127.0.0.1:54321/auth/v1/callback`。在 Supabase Auth 的 Google provider 啟用該 client，並開啟 Manual Linking。若同時使用 Google Calendar，應另建 **FOCUS OS Calendar** OAuth client，不要把登入與日曆授權共用同一個 client。
+3. 在 Supabase Auth 的 URL configuration 加入 FOCUS OS callback，例如 `http://localhost:3000/auth/callback**` 及測試 host。Production 使用完整 HTTPS host。`APP_ORIGIN` 必須與使用者實際開啟的 origin 完全一致。
+4. 在專案根目錄建立 `.env.local`，設定：
 
-登入使用官方 SSR SDK 0.12.7 及 supabase-js 2.119.2。受保護頁面和寫入操作均由伺服器核對 Supabase 身分與指定 UUID。DEV-002 僅使用 Auth；業務資料表與 RLS 的驗收屬 DEV-005。
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+FOCUS_OWNER_ID=
+APP_ORIGIN=http://localhost:3000
+AUTH_GOOGLE_ENABLED=true
+AUTH_PASSWORD_FALLBACK_ENABLED=true
+AUTH_REAUTH_SECRET=
+AUTH_GOOGLE_LOGIN_CLIENT_ID=
+AUTH_GOOGLE_LOGIN_CLIENT_SECRET=
+```
+
+`AUTH_GOOGLE_LOGIN_CLIENT_ID` 與 `AUTH_GOOGLE_LOGIN_CLIENT_SECRET` 只供本機 Supabase Google Login provider 使用，必須是獨立的 Login OAuth client，不可與 Calendar client 共用。`AUTH_REAUTH_SECRET` 只用於短期、單次帳戶刪除重新驗證，必須是 32-byte 金鑰的 Base64，可用 `openssl rand -base64 32` 產生，不可提交。`AUTH_PASSWORD_FALLBACK_ENABLED` 只在既有帳戶遷移及本機測試期間設為 `true`。
+5. 以密碼備援登入一次，在 `/settings` 的「連接 Google 登入」把 Google identity 連到目前帳戶。完成後登出，再使用「使用 Google 登入」確認會回到同一個使用者 ID；既有任務、設定及日曆連接不會被搬移或重建。
+6. 首次登入會先確認 IANA 時區，再進入 `/onboarding/calendar`。連結 Google Calendar 是獨立、可略過的授權；選「稍後在設定連接」後會直接前往 `/focus`，日曆失敗不會阻止登入或核心推薦。
+7. 完成遷移後將 `AUTH_PASSWORD_FALLBACK_ENABLED=false`。此時登入頁只保留 Google，舊密碼登入及密碼刪除路徑亦停止提供；帳戶刪除改用 Google 重新驗證。
+8. 啟動或重新啟動 `pnpm dev`，開啟 `/login`。設定頁提供登出，日曆可在日曆引導或 `/settings` 稍後連接。
+9. 在本機服務運作期間執行 `pnpm build` 再執行 `pnpm test:e2e`。測試程式會建立互不相關的臨時 owner、啟動正式版網站，並於結束後清理測試帳戶。完成開發後可用 `SUPABASE_EXPERIMENTAL_STACK=1 pnpm exec supabase stop` 停止服務。
+
+登入使用官方 SSR SDK 0.12.7 及 supabase-js 2.119.2。Google 登入使用 PKCE callback `/auth/callback`；callback 會再次核對 owner 或有效邀請會員資格。日曆 OAuth 仍使用獨立的 `/api/v1/calendar/google/callback`，不能用來登入 FOCUS OS。受保護頁面和寫入操作均由伺服器核對 Supabase 身分與存取資格。
+
+### AUTH-002 邀請制 Google 自動開戶
+
+Owner 登入後可在 `/settings` 的「允許新的 Google 帳戶首次登入」加入批准使用的 Google email。首次登入流程如下：
+
+1. 新使用者按「使用 Google 登入」。
+2. Supabase 建立新的 Auth identity。
+3. `claim_account_invite` 核對已確認 email、pending invite 及 Google identity。
+4. 只在三者都符合時接受邀請，沿用 trigger 建立的新 profile。
+5. 使用者進入時區確認及可略過的 Calendar onboarding。
+
+具備相同受邀 email 的密碼帳戶不能領取邀請；`GOOGLE_IDENTITY_REQUIRED` 會阻止 email-only 冒領。未受邀 Auth session 不能讀取 FOCUS OS 頁面或 API。
+
+邀請管理需要只在伺服器使用的 `SUPABASE_SECRET_KEY`。本機 Supabase 設定保留 email/password provider 供既有帳戶登入，並開啟一般 sign-up 讓受邀 Google user 建立 identity。邀請 alpha 的已知限制是未受邀 email/password 仍可能在 Supabase Auth 建立無權限列；公開 launch 前應加入 `before_user_created` hook 作前置拒絕。

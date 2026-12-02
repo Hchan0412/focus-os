@@ -8,6 +8,7 @@ import type {
 
 type GoogleCalendarSettingsProps = {
   initialStatus: CalendarStatusView;
+  returnTo?: "settings" | "onboarding";
 };
 
 type ApiResponse<T> = {
@@ -35,6 +36,7 @@ function formatStatusTime(value: string | null) {
 
 export function GoogleCalendarSettings({
   initialStatus,
+  returnTo = "settings",
 }: GoogleCalendarSettingsProps) {
   const [status, setStatus] = useState(initialStatus);
   const [selectedIds, setSelectedIds] = useState(() =>
@@ -64,7 +66,11 @@ export function GoogleCalendarSettings({
     try {
       const result = await request<{ authorizationUrl: string }>(
         "/api/v1/calendar/google/connect",
-        { method: "POST" },
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ returnTo }),
+        },
       );
       window.location.assign(result.authorizationUrl);
     } catch (connectError) {

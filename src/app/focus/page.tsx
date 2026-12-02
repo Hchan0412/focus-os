@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { FocusCard } from "@/features/focus/focus-card";
-import { requireOwner } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import {
   type AssessmentEnvelope,
   deviceFromUserAgent,
@@ -12,7 +12,7 @@ import {
 } from "@/server/services/sessions";
 
 export default async function Focus() {
-  const { client, timezone, user } = await requireOwner();
+  const { client, timezone, user } = await requireUser();
   const requestHeaders = await headers();
   const device = deviceFromUserAgent(requestHeaders.get("user-agent"));
   let assessment: AssessmentEnvelope | null = null;

@@ -16,6 +16,12 @@ export const calendarSyncRequest = z
   })
   .strict();
 
+export const calendarConnectRequest = z
+  .object({
+    returnTo: z.enum(["settings", "onboarding"]).default("settings"),
+  })
+  .strict();
+
 export const calendarSyncStates = [
   "disabled",
   "configuration_required",

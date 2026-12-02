@@ -1,3 +1,4 @@
+import { accountAccess } from "./access";
 import { sessionClient } from "./session";
 
 export async function apiUser() {
@@ -21,13 +22,24 @@ export async function apiUser() {
       code: "UNAUTHENTICATED",
       message: "請先登入",
     };
-  if (user.id !== process.env.FOCUS_OWNER_ID)
+  const access = await accountAccess(client, user);
+  if (!access.allowed)
     return {
       ok: false as const,
-      status: 403,
-      code: "FORBIDDEN",
-      message: "此帳戶無權使用 FOCUS OS",
+      status: access.code === "UNAVAILABLE" ? 503 : 403,
+      code:
+        access.code === "UNAVAILABLE"
+          ? "ACCESS_UNAVAILABLE"
+          : access.code === "GOOGLE_IDENTITY_REQUIRED"
+            ? "GOOGLE_IDENTITY_REQUIRED"
+            : "INVITE_REQUIRED",
+      message:
+        access.code === "UNAVAILABLE"
+          ? "帳戶存取狀態暫時無法確認"
+          : access.code === "GOOGLE_IDENTITY_REQUIRED"
+            ? "受邀帳戶必須先使用 Google 登入完成啟用"
+            : "此帳戶尚未獲邀使用 FOCUS OS",
     };
 
-  return { ok: true as const, client, user };
+  return { ok: true as const, client, user, role: access.role };
 }

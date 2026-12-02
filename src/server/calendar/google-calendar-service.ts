@@ -310,6 +310,7 @@ function stateHash(state: string) {
 export async function beginGoogleCalendarConnection(
   client: SupabaseClient,
   userId: string,
+  returnTo: "settings" | "onboarding" = "settings",
 ) {
   const config = googleOAuthConfig();
   const encryptionAvailable = googleTokenEncryptionAvailable();
@@ -334,6 +335,7 @@ export async function beginGoogleCalendarConnection(
     sealedVerifier.iv,
     sealedVerifier.ciphertext,
     sealedVerifier.tag,
+    returnTo,
   ].join(".");
   const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
   const { error } = await client.rpc("begin_google_oauth_state", {
@@ -356,8 +358,12 @@ export async function beginGoogleCalendarConnection(
   };
 }
 
-function parseOAuthState(state: string) {
-  const [nonce, iv, ciphertext, tag] = state.split(".");
+type CalendarReturnTo = "settings" | "onboarding";
+
+function parseOAuthState(
+  state: string,
+): { verifier: string; returnTo: CalendarReturnTo } | null {
+  const [nonce, iv, ciphertext, tag, returnValue] = state.split(".");
   if (!nonce || nonce.length < 32 || !iv || !ciphertext || !tag) return null;
   const verifier = openGoogleSecret({
     ciphertext,
@@ -365,7 +371,15 @@ function parseOAuthState(state: string) {
     tag,
     keyVersion: "v1",
   });
-  return verifier ? { verifier } : null;
+  return verifier
+    ? {
+        verifier,
+        returnTo:
+          returnValue === "onboarding"
+            ? ("onboarding" as const)
+            : ("settings" as const),
+      }
+    : null;
 }
 
 function anonymousCalendarClient() {
@@ -389,7 +403,9 @@ function sourceCatalog(
   }));
 }
 
-function callbackRedirect(status: string) {
+function callbackRedirect(status: string, returnTo: CalendarReturnTo) {
+  if (returnTo === "onboarding")
+    return `/onboarding/calendar?calendar=${encodeURIComponent(status)}#google-calendar`;
   return `/settings?calendar=${encodeURIComponent(status)}#google-calendar`;
 }
 
@@ -397,15 +413,19 @@ export async function completeGoogleCalendarConnection(formData: FormData) {
   const state = formData.get("state");
   const code = formData.get("code");
   const denied = formData.get("error");
-  if (denied) return callbackRedirect("authorization_denied");
+  if (denied) return callbackRedirect("authorization_denied", "settings");
   if (typeof state !== "string" || typeof code !== "string" || !code)
-    return callbackRedirect("invalid_callback");
+    return callbackRedirect("invalid_callback", "settings");
 
   const parsedState = parseOAuthState(state);
   const config = googleOAuthConfig();
   const client = anonymousCalendarClient();
   if (!parsedState || !config || !client || !googleTokenEncryptionAvailable())
-    return callbackRedirect("configuration_required");
+    return callbackRedirect(
+      "configuration_required",
+      parsedState?.returnTo ?? "settings",
+    );
+  const returnTo = parsedState.returnTo;
 
   try {
     const token = await exchangeGoogleAuthorizationCode(
@@ -418,7 +438,8 @@ export async function completeGoogleCalendarConnection(formData: FormData) {
       timedFetch(),
     );
     const sealedRefresh = sealGoogleSecret(token.refreshToken ?? "");
-    if (!sealedRefresh) return callbackRedirect("configuration_required");
+    if (!sealedRefresh)
+      return callbackRedirect("configuration_required", returnTo);
     const { data, error } = await client.rpc(
       "complete_google_oauth_connection",
       {
@@ -434,14 +455,14 @@ export async function completeGoogleCalendarConnection(formData: FormData) {
     if (error) throw error;
     if (typeof data?.connectionId === "string")
       accessTokens.delete(data.connectionId);
-    return callbackRedirect("connected");
+    return callbackRedirect("connected", returnTo);
   } catch (error) {
     if (
       error instanceof GoogleCalendarError &&
       error.code === "authorization_denied"
     )
-      return callbackRedirect("authorization_denied");
-    return callbackRedirect("oauth_failed");
+      return callbackRedirect("authorization_denied", returnTo);
+    return callbackRedirect("oauth_failed", returnTo);
   }
 }
 

@@ -6,9 +6,9 @@ test("DEV-004 shows a safe Google Calendar setup state on desktop and mobile", a
   await page.goto("/login");
   await page.getByLabel("電郵").fill(process.env.E2E_OWNER_EMAIL ?? "");
   await page.getByLabel("密碼").fill(process.env.E2E_PASSWORD ?? "");
-  await page.getByRole("button", { name: "登入" }).click();
-  await page.waitForURL(/\/(focus|settings)$/);
-  if (page.url().endsWith("/settings")) {
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.waitForURL(/\/(focus|settings)(?:\?.*)?$/);
+  if (page.url().includes("/settings")) {
     await page.getByLabel("工作時區").fill("America/New_York");
     await page.getByRole("button", { name: "確認時區" }).click();
     await page.waitForURL(/\/focus$/);
