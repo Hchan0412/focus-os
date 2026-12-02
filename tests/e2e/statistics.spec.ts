@@ -183,9 +183,11 @@ test("Extra-003 records work, completed tasks and switches periods", async ({
     page.getByRole("heading", { name: "數據統計", level: 2 }),
   ).toBeVisible();
   await expect(page.getByText("承諾缺口", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "開啟選單" }).click();
   await expect(
     page.getByRole("link", { name: "總覽", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "7 天內" })).toHaveAttribute(
     "aria-pressed",
     "true",

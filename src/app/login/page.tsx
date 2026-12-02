@@ -1,6 +1,9 @@
+import { StudioPrint } from "@/components/studio-print";
 import { ClearDeletedPrivateCache } from "@/features/auth/clear-deleted-private-cache";
 import { signIn, signInWithGoogle } from "@/server/auth/actions";
 import { authMethods } from "@/server/auth/methods";
+
+import "./registration.css";
 
 export default async function Login({
   searchParams,
@@ -44,55 +47,67 @@ export default async function Login({
                     ? "暫時無法確認帳戶存取狀態，請稍後再試。"
                     : null;
   return (
-    <article>
-      <h1>登入 FOCUS OS</h1>
-      <ClearDeletedPrivateCache active={status === "deleted"} />
-      <p className="lead">使用 Google 登入。日曆授權會在登入後另行詢問。</p>
-      {methods.google ? (
-        <form action={signInWithGoogle}>
-          <button type="submit" className="primary-button">
-            使用 Google 登入
-          </button>
-        </form>
-      ) : null}
-      {googleStatus ? <p role="alert">{googleStatus}</p> : null}
+    <article className="registration-card" aria-labelledby="login-title">
+      <div className="registration-intro">
+        <div className="registration-picture">
+          <StudioPrint />
+        </div>
+        <h1 id="login-title">登入 FOCUS OS</h1>
+        <ClearDeletedPrivateCache active={status === "deleted"} />
+        {methods.google && (
+          <>
+            <p>使用 Google 登入。日曆授權會在登入後另行詢問。</p>
+            <form action={signInWithGoogle}>
+              <button type="submit" className="primary-button">
+                使用 Google 登入
+              </button>
+            </form>
+          </>
+        )}
+        {googleStatus && <p role="alert">{googleStatus}</p>}
+      </div>
       {methods.password ? (
-        <section aria-labelledby="password-fallback-title">
-          <h2 id="password-fallback-title" className="fallback-heading">
-            備援登入
-          </h2>
-          <p>
-            帳號密碼只供遷移或本機測試使用。正式使用請選「使用 Google 登入」。
-          </p>
+        <section
+          className="registration-fields"
+          aria-labelledby="password-fallback-title"
+        >
+          <h2 id="password-fallback-title">備援登入</h2>
+          <p>適用於帳戶遷移與本機測試。</p>
           <form action={signIn}>
-            <label>
-              電郵
+            <label className="entry-line">
+              <span>電郵</span>
               <input
                 type="email"
                 name="email"
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="name@example.com"
                 required
               />
             </label>
-            <label>
-              密碼
+            <label className="entry-line">
+              <span>密碼</span>
               <input
                 type="password"
                 name="password"
                 autoComplete="current-password"
+                placeholder="輸入密碼"
                 required
               />
             </label>
-            {passwordStatus ? <p role="alert">{passwordStatus}</p> : null}
-            <button type="submit">登入</button>
+            {passwordStatus && <p role="alert">{passwordStatus}</p>}
+            <button type="submit" className="registration-submit">
+              登入 <span aria-hidden="true">↗</span>
+            </button>
           </form>
         </section>
       ) : passwordStatus ? (
         <p role="alert">{passwordStatus}</p>
       ) : null}
-      {!methods.google && !methods.password ? (
+      {!methods.google && !methods.password && (
         <p role="alert">目前沒有可用的登入方式，請先完成伺服器設定。</p>
-      ) : null}
+      )}
     </article>
   );
 }

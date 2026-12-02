@@ -1,0 +1,13 @@
+@font-face {
+  font-family: "Iansui UI";
+  src: local("Iansui Regular"), local("Iansui-Regular"), url("/fonts/iansui-ui.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Iansui Complete";
+  src: url("/fonts/iansui.woff2") format("woff2");
+  font-display: swap;
+}
+:root {
+  --reading: "Iansui UI", "Iansui Complete", "Songti TC", serif;
+}

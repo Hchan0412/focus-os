@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@import "../../public/fonts/reading.css";
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f5f4ef, #171b19);
-  --surface: light-dark(#fffefa, #202623);
-  --ink: light-dark(#1e3028, #eff4ec);
-  --edge: light-dark(#d7dcd4, #455148);
-  --accent: light-dark(#245c46, #a4d7b9);
+  --bg: light-dark(#faf9f4, #202329);
+  --surface: light-dark(#fffdf5, #2c3035);
+  --ink: light-dark(#24231f, #fff4dd);
+  --edge: light-dark(#ada797, #85847a);
+  --accent: light-dark(#205c73, #9dd9eb);
 }
 * {
   box-sizing: border-box;
@@ -14,38 +15,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: system-ui, sans-serif;
+  font-family: var(--reading);
   line-height: 1.65;
-}
-aside {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 10;
-  width: 13rem;
-  padding: 2rem 1rem;
-  border-right: 1px solid var(--edge);
-  background: var(--surface);
-}
-.brand {
-  display: block;
-  letter-spacing: 0.12em;
-  margin: 0 0.75rem 2.5rem;
-}
-nav {
-  display: grid;
-  gap: 0.25rem;
-}
-nav a {
-  display: grid;
-  align-items: center;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-}
-nav a[aria-current] {
-  background: var(--accent);
-  color: var(--surface);
-  font-weight: 700;
 }
 :focus-visible {
   outline: 3px solid var(--accent);
@@ -73,7 +44,7 @@ nav a[aria-current] {
   top: 0;
 }
 main {
-  margin-left: 13rem;
+  margin-inline: auto;
   max-width: 65rem;
   padding: clamp(2rem, 6vw, 6rem);
 }
@@ -157,32 +128,6 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1024px) {
-  aside {
-    inset: auto 0 0;
-    width: auto;
-    border: 0;
-    border-top: 1px solid var(--edge);
-    padding: 0.4rem 0.25rem max(0.4rem, env(safe-area-inset-bottom));
-  }
-  .brand {
-    display: none;
-  }
-  nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0;
-  }
-  nav a {
-    text-align: center;
-    padding: 0.25rem;
-    font-size: 0.9rem;
-  }
-  main {
-    margin: 0;
-    padding: 2rem 1rem 7rem;
-  }
-}
-
 form {
   display: grid;
   gap: 1rem;
@@ -328,11 +273,6 @@ textarea:disabled {
 .interval-list li {
   margin: 0.35rem 0;
   overflow-wrap: anywhere;
-}
-
-body:not(:has(aside)) main {
-  max-width: 38rem;
-  margin-inline: auto;
 }
 
 .page-header {
@@ -530,7 +470,7 @@ body:not(:has(aside)) main {
   opacity: 0.78;
 }
 .pwa-runtime-row button {
-  min-height: 38px;
+  min-height: 44px;
   justify-self: auto;
   border-radius: 999px;
   padding: 0.35rem 0.75rem;
@@ -593,37 +533,6 @@ dialog::backdrop {
 }
 .settings-message.error {
   border-left-color: light-dark(#a33b32, #ffaaa2);
-}
-.focus-start-button {
-  display: grid;
-  width: clamp(8rem, 18vw, 11.5rem);
-  min-height: 0;
-  aspect-ratio: 1;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 1.1rem 3rem color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--surface);
-  cursor: pointer;
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease;
-}
-.focus-play-icon {
-  display: block;
-  width: 35%;
-  aspect-ratio: 0.85;
-  background: currentColor;
-  clip-path: polygon(12% 0, 100% 50%, 12% 100%);
-  transform: translateX(7%);
-}
-.focus-start-button:hover {
-  transform: translateY(-0.2rem) scale(1.03);
-  box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--accent) 28%, transparent);
-}
-.focus-start-button:active {
-  transform: scale(0.98);
 }
 .focus-result-card {
   width: min(100%, 48rem);
@@ -2067,9 +1976,6 @@ form .capacity-clear {
   .quick-draft-actions .primary-button,
   .quick-created-actions .primary-link {
     width: 100%;
-  }
-  .focus-start-button {
-    width: 8.75rem;
   }
   .focus-result {
     place-items: start stretch;

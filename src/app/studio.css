@@ -1,0 +1,715 @@
+/* Print colours stay constant on the illustrated signs and the photo mounts. */
+:root {
+  --sky: #4cadd2;
+  --kraft: #d7af72;
+  --sun: #ffce4e;
+  --print-ink: #24231f;
+  --outline: light-dark(#39362f, #cec6af);
+  --paper-shadow: 3px 4px 0 light-dark(#c5bea9, #141719);
+  --cut-edge: 5px 9px 4px 8px / 8px 4px 8px 5px;
+  --display: "Studio Hand", "Kaiti TC", "Songti TC", serif;
+  --signature: "Marker Felt", "Bradley Hand", "Trebuchet MS", cursive;
+}
+
+body {
+  background-image: url("/art/grain.png");
+}
+main {
+  max-width: 75rem;
+  padding: clamp(1rem, 3vw, 3rem) clamp(1rem, 4vw, 4rem) 4rem;
+}
+.page-header,
+main > h1 {
+  margin-bottom: clamp(1.6rem, 3vw, 2.5rem);
+}
+:is(main > h1, .page-header h1, .studio-heading) {
+  font: 500 clamp(2.6rem, 5vw, 4.4rem) / 1.12 var(--display);
+  letter-spacing: -0.035em;
+}
+:is(main > h1, .page-header h1, .studio-heading) {
+  width: fit-content;
+  background: linear-gradient(
+    178deg,
+    transparent 72%,
+    light-dark(#ffdb79, #6a5431) 72% 93%,
+    transparent 93%
+  );
+}
+h2,
+h3,
+.print-caption {
+  font-family: var(--display);
+}
+.eyebrow,
+.card-kicker {
+  color: var(--accent);
+  letter-spacing: 0.09em;
+}
+article,
+.statistics-chart-panel,
+.task-search-panel {
+  border-radius: var(--cut-edge);
+}
+main > article,
+.focus-result-card,
+.task-search-panel,
+.task-index,
+.task-editor,
+.capture-panel,
+.statistics-chart-panel {
+  border: 2px solid var(--outline);
+  border-radius: var(--cut-edge);
+  box-shadow: var(--paper-shadow);
+}
+main > article,
+.focus-result-card {
+  background-image: url("/art/grain.png");
+}
+.focus-card.error,
+.focus-card.tradeoffs {
+  border-top: 4px solid light-dark(#a33b32, #ffaaa2);
+}
+
+.task-list-item,
+.statistics-range-filter button,
+.primary-button,
+.secondary-button,
+.primary-link {
+  scroll-margin-top: 5rem;
+}
+.primary-button,
+.primary-link,
+.quick-capture-form button,
+form button:not([class]) {
+  border: 2px solid var(--print-ink);
+  border-radius: var(--cut-edge);
+  box-shadow: 2px 2px 0 var(--print-ink);
+  background: var(--sun);
+  color: var(--print-ink);
+  font-weight: 750;
+  cursor: pointer;
+}
+.secondary-button,
+form input,
+form select,
+form textarea {
+  border-radius: var(--cut-edge);
+}
+.quick-capture-form {
+  border: 1.5px solid var(--outline);
+  border-radius: var(--cut-edge);
+  box-shadow: var(--paper-shadow);
+}
+.task-list-item.active,
+.statistics-range-filter button[aria-pressed="true"] {
+  background: url("/art/grain.png") var(--kraft);
+  color: var(--print-ink);
+  border-radius: var(--cut-edge);
+}
+.task-list-item.active {
+  border-left-color: var(--print-ink);
+}
+.task-list-item.active .task-badges span {
+  border-color: var(--print-ink);
+}
+.statistics-bar:not(.empty) {
+  background: var(--sky);
+  border-top: 2px solid var(--outline);
+}
+.statistics-metrics article {
+  border-radius: 0;
+}
+.statistics-metrics strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-print {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--print-ink);
+}
+.print-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0 0.15rem;
+  font-size: 1.35rem;
+  line-height: 1.4;
+  font-weight: 750;
+}
+
+@font-face {
+  font-family: "Studio Hand";
+  src:
+    local("ChenYuluoyan-Thin-Monospaced"),
+    url("/fonts/chenyuluoyan.woff") format("woff");
+  font-display: swap;
+}
+
+.studio-masthead,
+.menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.7rem;
+  padding: 0.7rem clamp(1rem, 3.4vw, 3.2rem);
+}
+.studio-masthead {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  background: url("/art/grain.png") var(--bg);
+}
+.studio-logo {
+  display: inline-block;
+  font: italic 800 clamp(1.75rem, 3.1vw, 2.65rem) / 1 var(--signature);
+  letter-spacing: -0.055em;
+  text-decoration: none;
+  border-bottom: 3px solid;
+  border-radius: 0 0 35% 12%;
+  transform: rotate(-3deg);
+}
+.menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font:
+    italic 600 1.65rem / 1 "Bradley Hand",
+    var(--display);
+  cursor: pointer;
+}
+.menu-lines {
+  width: 1rem;
+  height: 0.46rem;
+  border-block: 2px solid;
+  transform: rotate(-4deg);
+}
+body:has(.studio-menu[open]) {
+  overflow: hidden;
+}
+dialog.studio-menu {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: url("/art/grain.png") var(--sky);
+  color: var(--print-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.studio-menu::backdrop {
+  background: transparent;
+}
+.menu-top {
+  position: relative;
+  z-index: 2;
+}
+.tag-line {
+  width: min(94%, 87rem);
+  margin: auto;
+  min-height: calc(90svh - 5rem);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(0.8rem, 2.4vw, 2.7rem);
+}
+.tag-line a {
+  --angle: -4deg;
+  --drop: 1.5rem;
+  position: relative;
+  display: block;
+  margin-top: var(--drop);
+  text-decoration: none;
+  transform: rotate(var(--angle));
+  transform-origin: 50% 0;
+  color: var(--print-ink);
+}
+.tag-line a:nth-child(2) {
+  --angle: 3deg;
+  --drop: -3rem;
+}
+.tag-line a:nth-child(3) {
+  --angle: -2deg;
+  --drop: 0.25rem;
+}
+.tag-line a:nth-child(4) {
+  --angle: 3deg;
+  --drop: -4.5rem;
+}
+.tag-line a:nth-child(5) {
+  --angle: -2deg;
+  --drop: 3rem;
+}
+.tag-line a::before {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 65svh;
+  bottom: calc(100% - 0.75rem);
+  left: 50%;
+  background: #fff7df;
+  transform-origin: bottom;
+  transform: rotate(calc(-1 * var(--angle)));
+}
+.tag-paper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 0.24rem;
+  padding: clamp(0.8rem, 2vw, 2rem) 0.5rem 1.2rem;
+  border: 3px solid var(--print-ink);
+  border-radius: 46% 48% 4% 3% / 8% 7% 2% 2%;
+  background: url("/art/grain.png") var(--kraft);
+  box-shadow: 2px 3px 0 rgb(50 42 30 / 38%);
+}
+.tag-paper::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: -6px;
+  width: 10px;
+  height: 17px;
+  border: 2px solid var(--print-ink);
+  border-radius: 35%;
+  background: #c0beb0;
+}
+.tag-sticker {
+  width: 85%;
+  aspect-ratio: 1;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.sticker-focus {
+  background-image: url("/art/tag-focus.webp");
+}
+.sticker-inbox {
+  background-image: url("/art/tag-inbox.webp");
+}
+.sticker-tasks {
+  background-image: url("/art/tag-tasks.webp");
+}
+.sticker-overview {
+  background-image: url("/art/tag-overview.webp");
+}
+.sticker-settings {
+  background-image: url("/art/tag-settings.webp");
+}
+.tag-label {
+  font: 600 clamp(1.8rem, 3.5vw, 3.35rem) / 1 var(--display);
+}
+.tag-english {
+  font:
+    italic 500 clamp(1rem, 1.8vw, 1.6rem) / 1.1 "Bradley Hand",
+    var(--display);
+  text-transform: capitalize;
+}
+.tag-line a[aria-current] .tag-label {
+  text-decoration: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.15em;
+}
+.tag-line a:focus-visible {
+  outline-color: var(--print-ink);
+}
+@media (hover: hover) {
+  .tag-line a:hover .tag-paper {
+    transform: rotate(3deg) translateY(-0.3rem);
+  }
+  .tag-line:has(a:hover) a:not(:hover):not(:focus-visible) .tag-paper {
+    opacity: 0.68;
+  }
+}
+.tag-line:has(a:focus-visible) a:not(:focus-visible) .tag-paper {
+  opacity: 0.68;
+}
+
+.focus-home {
+  grid-template-columns: minmax(0, 34rem);
+  justify-content: center;
+  gap: 1rem;
+}
+.camera-heading {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.camera-heading h1,
+.camera-heading p {
+  margin: 0;
+}
+.quick-capture h2,
+.section-heading h2,
+.task-index-heading h2 {
+  line-height: 1.24;
+}
+.instant-camera {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+.camera-sheet {
+  width: 94%;
+  min-width: 0;
+  margin-top: -0.45rem;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 2px solid var(--outline);
+  border-radius: 2px 4px 6px 3px;
+  background: url("/art/grain.png") var(--surface);
+  box-shadow: var(--paper-shadow);
+}
+.camera-sheet .quick-capture {
+  width: 100%;
+}
+.camera-sheet .quick-capture h2 {
+  font: 600 1.5rem / 1.25 var(--display);
+}
+.camera-sheet .quick-capture-form {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.camera-sheet textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  border-bottom: 2px solid var(--edge);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.7;
+  background:
+    repeating-linear-gradient(
+      transparent 0 calc(1.7em - 1px),
+      var(--edge) calc(1.7em - 1px) 1.7em
+    )
+    0 0.2rem / 100% 1.7em;
+}
+.camera-sheet .quick-capture-form button {
+  justify-self: end;
+  min-height: 44px;
+}
+.camera-body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  aspect-ratio: 2.06;
+  background: url("/art/instant-camera.webp") center / contain no-repeat;
+}
+.camera-film {
+  display: grid;
+  position: relative;
+  width: 85%;
+  padding: 0.75rem 0.75rem 0.3rem;
+  background: url("/art/grain.png") #fffaf0;
+  border: 2px solid var(--print-ink);
+  border-radius: 2px 4px 3px 4px;
+}
+.camera-film {
+  margin-top: -0.6rem;
+}
+.print-caption {
+  font: 600 1.95rem / 1.2 var(--display);
+  padding: 0.55rem 0 0.2rem;
+}
+.shutter-note {
+  font: 400 clamp(1.1rem, 2vw, 1.4rem) / 1.4 var(--display);
+}
+.focus-home .pwa-runtime {
+  grid-column: 1 / -1;
+  justify-self: center;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+.focus-home .pwa-runtime-row {
+  justify-content: center;
+}
+.focus-home .pwa-runtime-row button {
+  text-decoration: underline;
+}
+.page-summary {
+  max-width: 46rem;
+}
+.letter-header {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 47rem);
+  max-width: none;
+  padding: clamp(1rem, 3.2vw, 2.7rem) clamp(1rem, 4vw, 3.3rem)
+    clamp(2.7rem, 5vw, 4.5rem);
+  margin: 1.5rem auto 3rem;
+  background: url("/art/grain.png") var(--surface);
+  border: 2px solid var(--outline);
+  border-radius: var(--cut-edge);
+  box-shadow: var(--paper-shadow);
+}
+.letter-header::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto -0.5rem -0.65rem;
+  height: 2.7rem;
+  border: 2px solid var(--print-ink);
+  background:
+    linear-gradient(12deg, transparent 48%, #8f693c 49% 50%, transparent 51%) 0
+    0 / 52% 100% no-repeat,
+    linear-gradient(-12deg, transparent 48%, #8f693c 49% 50%, transparent 51%)
+    100% 0 / 52% 100% no-repeat,
+    url("/art/grain.png") var(--kraft);
+  clip-path: polygon(0 0, 50% 62%, 100% 0, 100% 100%, 0 100%);
+}
+
+@media (max-width: 700px) {
+  .studio-masthead,
+  .menu-top {
+    min-height: 3.75rem;
+    padding-block: 0.35rem;
+  }
+  main {
+    padding: 1rem 1rem 3rem;
+  }
+  .tag-line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center;
+    gap: 1.2rem 1.5rem;
+    padding: 1rem 0 2rem;
+    width: min(88%, 27rem);
+    min-height: calc(100svh - 3.75rem);
+  }
+  .tag-line a:nth-child(n) {
+    margin: 0;
+  }
+  .tag-line a::before {
+    height: 1.7rem;
+  }
+  .tag-paper {
+    padding: 0.6rem 0.4rem;
+    gap: 0.1rem;
+  }
+  .tag-sticker {
+    width: auto;
+    height: clamp(2.6rem, 8svh, 4.5rem);
+  }
+  .tag-label {
+    font-size: 1.8rem;
+  }
+  .tag-english {
+    font-size: 1rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.studio-menu {
+    transition:
+      opacity 220ms,
+      transform 300ms ease,
+      display 300ms allow-discrete,
+      overlay 300ms allow-discrete;
+  }
+  dialog.studio-menu:not([open]) {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  @starting-style {
+    dialog.studio-menu[open] {
+      opacity: 0;
+      transform: translateY(-100%);
+    }
+  }
+  .studio-menu[open] .tag-line a {
+    animation: hang-tag 560ms cubic-bezier(0.2, 0.7, 0.22, 1) both;
+  }
+  .tag-paper {
+    transition:
+      opacity 170ms ease,
+      transform 220ms ease;
+  }
+  .camera-body:active {
+    animation: shutter-click 190ms ease-out;
+  }
+  .focus-result article:first-of-type {
+    animation: develop-print 680ms ease-out both;
+  }
+  .letter-header {
+    animation: unfold-letter 400ms ease-out both;
+  }
+}
+@keyframes hang-tag {
+  from {
+    transform: translateY(-45%) rotate(calc(var(--angle) - 8deg));
+    opacity: 0;
+  }
+  75% {
+    transform: rotate(calc(var(--angle) + 2deg));
+  }
+  to {
+    transform: rotate(var(--angle));
+    opacity: 1;
+  }
+}
+@keyframes release-film {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(8%);
+  }
+  100% {
+    transform: translateY(28%) rotate(3deg);
+    opacity: 0;
+  }
+}
+@keyframes shutter-click {
+  45% {
+    transform: translateY(3px);
+  }
+}
+@keyframes develop-print {
+  from {
+    opacity: 0.3;
+    filter: grayscale(1);
+    transform: translateY(-0.65rem);
+  }
+  to {
+    opacity: 1;
+    filter: grayscale(0);
+    transform: none;
+  }
+}
+@keyframes unfold-letter {
+  from {
+    opacity: 0.4;
+    transform: translateY(1.25rem) rotate(-1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-header:has(+ .tasks-workspace),
+.page-header:has(+ .overview-statistics-section) {
+  position: relative;
+  max-width: none;
+  padding-right: clamp(5rem, 15vw, 12rem);
+}
+.page-header:has(+ .tasks-workspace)::after,
+.page-header:has(+ .overview-statistics-section)::after {
+  content: "";
+  position: absolute;
+  right: 1%;
+  top: 50%;
+  width: clamp(4.5rem, 12vw, 9.5rem);
+  aspect-ratio: 1;
+  background: center / contain no-repeat;
+  transform: translateY(-50%) rotate(5deg);
+}
+.page-header:has(+ .tasks-workspace)::after {
+  background-image: url("/art/tag-tasks.webp");
+}
+.page-header:has(+ .overview-statistics-section)::after {
+  background-image: url("/art/tag-overview.webp");
+}
+main:has(.google-calendar-settings) > h1 {
+  padding-right: 1.25em;
+  position: relative;
+}
+main:has(.google-calendar-settings) > h1::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1.2em;
+  height: 1.2em;
+  background: url("/art/tag-settings.webp") center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-detail-view,
+  .statistics-history-grid,
+  .quick-capture-draft {
+    animation: unfold-letter 260ms ease-out;
+  }
+  .primary-button:active,
+  .primary-link:active {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+}
+button.camera-body {
+  border: 0;
+  cursor: pointer;
+}
+.film-slot {
+  position: relative;
+  width: 100%;
+  margin-top: 1rem;
+  overflow: clip;
+  padding: 4px;
+}
+.film-slot .camera-film {
+  width: 100%;
+  margin: 0;
+  color: var(--print-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+.old-film {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .film-slot[data-developed] .old-film {
+    display: grid;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    animation: release-film 440ms ease-in forwards;
+  }
+  .film-slot[data-developed] > :last-child {
+    animation: film-develop 850ms ease-out both;
+  }
+}
+@keyframes film-develop {
+  from {
+    transform: translateY(-35%);
+    filter: grayscale(1) contrast(0.35) brightness(1.6);
+  }
+  45% {
+    filter: grayscale(1) contrast(0.45) brightness(1.45);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* The same ink face carries explanatory copy, form values and empty states. */
+.empty-state,
+.section-note,
+.calendar-recommendation-status {
+  line-height: 1.75;
+}

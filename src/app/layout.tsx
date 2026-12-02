@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Navigation } from "@/components/navigation";
 import "./globals.css";
+import "./studio.css";
 export const metadata: Metadata = {
   title: "FOCUS OS",
   description: "現在可以開始的一件工作",
@@ -18,8 +19,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f4ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#171b19" },
+    { media: "(prefers-color-scheme: light)", color: "#faf9f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#202329" },
   ],
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

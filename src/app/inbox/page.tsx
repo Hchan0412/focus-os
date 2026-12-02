@@ -56,7 +56,7 @@ export default async function Inbox() {
 
   return (
     <>
-      <header className="page-header">
+      <header className="page-header letter-header">
         <p className="eyebrow">需要你回答或確認的事</p>
         <h1>待處理收件箱</h1>
         <p className="page-summary">

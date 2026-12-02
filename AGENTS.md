@@ -10,6 +10,8 @@
 6. 為提供上述可登入驗收環境，下列操作屬於使用者預先核准，不需再逐次詢問：建立或更新專用測試帳號；在該測試帳號下建立、更新或重置測試資料；啟動或重啟本機 Supabase 與網站服務；建立必要的本機網址及存取設定。上述操作只可影響隔離的測試帳號及測試資料，不得接觸正式資料、其他使用者資料或部署 production；測試憑證的安全限制仍適用第 5 項。
 7. 當使用者明確最後確認「可以驗收」、「驗收通過」或同義指示時，完成下列自動收尾，不需再次詢問：更新 `docs/項目進度.md`、提交本次任務相關變更，並推送到目前 GitHub 分支。
 
+8. 每次設計新頁面前，先閱讀專案根目錄的 [design.md](design.md)，並依其配色、字體、間距、元件、動效與響應式版面規範實作。
+
 ## Final Acceptance Workflow
 
 Only start this workflow after the user explicitly gives final acceptance. Passing tests, screenshots, or a review request are not final acceptance by themselves.

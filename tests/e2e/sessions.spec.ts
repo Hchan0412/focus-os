@@ -275,8 +275,9 @@ test("DEV-017 taken-over window exposes only takeover and reconciles after finis
       )
       .toBe(true);
     if (info.project.name === "desktop") {
-      const navigationBox = await privatePage.locator("aside").boundingBox();
-      expect(navigationBox?.y ?? 0).toBeGreaterThan(700);
+      await expect(
+        privatePage.getByRole("button", { name: "開啟選單" }),
+      ).toBeInViewport();
       await resetScroll(privatePage);
       await privatePage.screenshot({
         path: "docs/acceptance/dev-015-017/session-takeover-narrow-desktop.png",

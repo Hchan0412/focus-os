@@ -88,7 +88,13 @@ async function saveCapture(rawText: string, mutationId: string) {
   return body.data;
 }
 
-export function QuickCapture({ userId }: { userId: string }) {
+export function QuickCapture({
+  userId,
+  multiline = false,
+}: {
+  userId: string;
+  multiline?: boolean;
+}) {
   const [rawText, setRawText] = useState("");
   const [saving, setSaving] = useState(false);
   const [parsing, setParsing] = useState(false);
@@ -253,6 +259,7 @@ export function QuickCapture({ userId }: { userId: string }) {
     }
   }
 
+  const CaptureField = multiline ? "textarea" : "input";
   const resolvedDate =
     parsed?.draft.deadlineLocalDate ?? parsed?.draft.targetDate ?? null;
   return (
@@ -262,9 +269,21 @@ export function QuickCapture({ userId }: { userId: string }) {
         <label className="visually-hidden" htmlFor="quick-capture-input">
           快速記錄一句話
         </label>
-        <input
+        <CaptureField
           id="quick-capture-input"
-          type="text"
+          rows={multiline ? 2 : undefined}
+          onKeyDown={(event) => {
+            if (
+              multiline &&
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing &&
+              event.nativeEvent.keyCode !== 229
+            ) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           value={rawText}
           onChange={(event) => setRawText(event.target.value)}
           maxLength={10_000}

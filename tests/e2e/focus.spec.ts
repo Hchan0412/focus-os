@@ -138,12 +138,15 @@ test("DEV-009–011 renders one stable recommendation and no-action", async ({
   });
   await expect(startButton).toBeVisible();
   await expect(page.getByLabel("快速記錄一句話")).toBeVisible();
-  await expect(page.locator("main").getByRole("button")).toHaveCount(3);
+  await expect(page.locator("main").getByRole("button")).toHaveCount(4);
   const captureBox = await page.locator(".quick-capture").boundingBox();
   const startBox = await startButton.boundingBox();
   if (!captureBox || !startBox)
     throw new Error("Quick capture or start button is unavailable");
   expect(captureBox.y + captureBox.height).toBeLessThan(startBox.y);
+  await expect(page.locator(".instant-camera textarea")).toBeVisible();
+  const fieldBox = await page.getByLabel("快速記錄一句話").boundingBox();
+  expect(fieldBox?.width).toBeCloseTo(captureBox.width, 0);
   await expect(
     page.getByRole("heading", { name: homeworkTitle }),
   ).not.toBeVisible();

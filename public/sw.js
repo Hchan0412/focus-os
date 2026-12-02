@@ -1,7 +1,10 @@
-const CACHE_NAME = "focus-os-static-v1";
+const CACHE_NAME = "focus-os-static-v4";
 const OFFLINE_SHELL = "/offline.html";
 const STATIC_ASSETS = [
   OFFLINE_SHELL,
+  "/fonts/chenyuluoyan.woff",
+  "/fonts/reading.css",
+  "/fonts/iansui-ui.woff2",
   "/icons/focus-os.svg",
   "/icons/focus-os-192.png",
   "/icons/focus-os-512.png",
@@ -49,6 +52,7 @@ self.addEventListener("fetch", (event) => {
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/fonts/") ||
     url.pathname === "/manifest.webmanifest";
   if (!isStaticAsset) return;
 

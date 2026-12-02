@@ -98,6 +98,7 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
     page.getByRole("button", { name: "選擇此方案，建立待確認行動" }),
   ).toHaveCount(0);
 
+  await page.getByRole("button", { name: "開啟選單" }).click();
   await page.getByRole("link", { name: "收件匣", exact: true }).click();
   await page.waitForURL(/\/inbox$/);
   const decisionCard = page
@@ -179,6 +180,7 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
     fullPage: true,
   });
   await page.goto("/overview");
+  await page.getByRole("button", { name: "開啟選單" }).click();
   await page.getByRole("link", { name: "收件匣", exact: true }).click();
   await expect(page.getByRole("heading", { name: "待處理跟進" })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();

@@ -3,16 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#245c46" />
+    <meta name="theme-color" content="#faf9f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#202329" media="(prefers-color-scheme: dark)" />
     <title>FOCUS OS 離線</title>
+    <link rel="stylesheet" href="/fonts/reading.css" />
     <style>
+      @font-face { font-family: "Studio Hand"; src: local("ChenYuluoyan-Thin-Monospaced"), url("/fonts/chenyuluoyan.woff") format("woff"); font-display: swap; }
       :root {
         color-scheme: light dark;
-        --bg: light-dark(#f5f4ef, #171b19);
-        --surface: light-dark(#fffefa, #202623);
-        --ink: light-dark(#1e3028, #eff4ec);
-        --edge: light-dark(#d7dcd4, #455148);
-        --accent: light-dark(#245c46, #a4d7b9);
+        --bg: light-dark(#faf9f4, #202329);
+        --surface: light-dark(#fffdf5, #2c3035);
+        --ink: light-dark(#24231f, #fff4dd);
+        --edge: light-dark(#ada797, #85847a);
+        --accent: light-dark(#205c73, #9dd9eb);
       }
       * { box-sizing: border-box; }
       body {
@@ -21,7 +24,7 @@
         padding: clamp(1rem, 5vw, 4rem);
         background: var(--bg);
         color: var(--ink);
-        font: 1rem/1.6 system-ui, sans-serif;
+        font: 1rem/1.7 var(--reading, serif);
       }
       main { width: min(100%, 44rem); margin: 0 auto; }
       .brand, .eyebrow { color: var(--accent); font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
@@ -36,12 +39,14 @@
       }
       article {
         margin-top: 1rem;
-        border: 1px solid var(--edge);
-        border-top: 4px solid var(--accent);
-        border-radius: .8rem;
+        border: 2px solid light-dark(#39362f, #cec6af);
+        box-shadow: 3px 4px 0 light-dark(#c5bea9, #141719);
+        border-radius: 5px 9px 4px 8px;
         padding: clamp(1.2rem, 4vw, 2.2rem);
         background: var(--surface);
       }
+      h1, h2 { font-family: "Studio Hand", "Kaiti TC", serif; }
+      .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       h1 { margin: .25rem 0; font-size: clamp(2rem, 8vw, 4rem); line-height: 1.05; }
       h2 { margin: .6rem 0; font-size: clamp(1.4rem, 5vw, 2.2rem); }
       dl { margin: 1rem 0; }
@@ -57,7 +62,7 @@
         color: inherit;
         font: inherit;
       }
-      button { background: var(--accent); color: var(--surface); font-weight: 750; }
+      button { background: #ffce4e; color: #24231f; border: 2px solid #24231f; font-weight: 750; }
       .status { min-height: 1.6rem; color: var(--accent); font-weight: 700; }
       .muted { opacity: .75; font-size: .9rem; }
       a { color: var(--accent); font-weight: 700; }

@@ -1,0 +1,159 @@
+.registration-card {
+  --ledger-rule: light-dark(#827763, #a79d87);
+  --ledger-ink: light-dark(#334e50, #c0e1d9);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  max-width: 61rem;
+  margin: clamp(1rem, 5vh, 4.5rem) auto;
+  padding: 0;
+  border: 2px solid var(--outline);
+  border-radius: 7px 12px 5px 8px;
+  background: url("/art/grain.png") var(--surface);
+  box-shadow:
+    4px 6px 0 var(--kraft),
+    5px 7px 0 var(--outline);
+}
+.registration-intro,
+.registration-fields {
+  padding: clamp(1.4rem, 3.7vw, 3.4rem);
+  min-width: 0;
+}
+.registration-intro {
+  align-self: center;
+}
+.registration-picture {
+  position: relative;
+  margin: 0 0.35rem 1.4rem;
+  padding: 0.45rem 0.45rem 0.85rem;
+  border: 1.5px solid var(--print-ink);
+  background: #fffaed;
+  transform: rotate(-2deg);
+  box-shadow: 2px 3px 0 rgb(47 41 31 / 22%);
+}
+.registration-picture::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -0.5rem;
+  left: calc(50% - 2rem);
+  width: 4rem;
+  height: 1.1rem;
+  background: #e4c188dc;
+  transform: rotate(4deg);
+}
+.registration-picture .studio-print {
+  height: clamp(7rem, 16vw, 12rem);
+  object-fit: cover;
+  object-position: center 60%;
+}
+.registration-intro h1 {
+  font: 500 clamp(2.35rem, 4vw, 3.5rem) / 1.15 var(--display);
+  margin: 0 0 0.55rem;
+}
+.registration-card p {
+  line-height: 1.7;
+}
+.registration-intro form {
+  margin-top: 1rem;
+}
+.registration-fields {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  align-content: center;
+  border-left: 2px dashed var(--edge);
+  background: linear-gradient(
+    90deg,
+    transparent 1rem,
+    light-dark(#d9b6a8, #70534e) 1rem calc(1rem + 1px),
+    transparent calc(1rem + 1px)
+  );
+}
+.registration-fields h2 {
+  margin: 0;
+  font: 600 2.4rem / 1.2 var(--display);
+}
+.registration-fields > p {
+  margin: 0.25rem 0 1.4rem;
+}
+.registration-fields form {
+  margin: 0;
+  max-width: none;
+  gap: 1.45rem;
+}
+.entry-line {
+  padding: 0.2rem 0.35rem 0;
+  color: var(--ledger-ink);
+}
+.entry-line span {
+  font: 600 1.55rem / 1.2 var(--display);
+}
+.entry-line input {
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.45rem 0.15rem;
+  border: 0;
+  border-bottom: 2px solid var(--ledger-rule);
+  border-radius: 0;
+  background: transparent;
+  font: 400 1.1rem / 1.45 var(--reading);
+}
+.entry-line input::placeholder {
+  color: light-dark(#746a5b, #baaf9c);
+  opacity: 1;
+}
+.entry-line input:focus-visible {
+  outline: 2px dashed var(--ledger-ink);
+  outline-offset: 3px;
+  border-color: var(--ledger-ink);
+}
+.registration-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2rem;
+  justify-self: end;
+  min-height: 46px;
+  padding: 0.35rem 1.2rem;
+  background: var(--kraft);
+  color: var(--print-ink);
+  border: 3px double var(--print-ink);
+  border-radius: var(--cut-edge);
+  font: 600 1.65rem / 1.2 var(--display);
+  cursor: pointer;
+}
+.registration-card [role="alert"] {
+  color: light-dark(#8e2d26, #ffc1bc);
+}
+.registration-card:not(:has(.registration-fields)) {
+  display: block;
+  max-width: 34rem;
+  padding-bottom: 1rem;
+}
+.registration-card > [role="alert"] {
+  padding-inline: 1.5rem;
+}
+@media (max-width: 700px) {
+  .registration-card {
+    grid-template-columns: 1fr;
+    margin: 0.6rem auto 2rem;
+  }
+  .registration-picture {
+    width: min(65%, 15rem);
+    margin: 0 auto 0.9rem;
+  }
+  .registration-picture .studio-print {
+    height: 6rem;
+  }
+  .registration-fields {
+    border-left: 0;
+    border-top: 2px dashed var(--edge);
+    padding-left: 1.8rem;
+  }
+  .registration-fields form {
+    gap: 1rem;
+  }
+}

@@ -14,6 +14,7 @@ import { PwaRuntime } from "@/features/pwa/pwa-runtime";
 import { formatDuration } from "@/lib/time/duration";
 import type { AssessmentEnvelope } from "@/server/services/assessments";
 import type { SessionView } from "@/server/services/sessions";
+import { FocusCamera } from "./focus-camera";
 import { FocusNudge } from "./focus-nudge";
 import { FocusSessionPanel } from "./focus-session-panel";
 import { QuickCapture } from "./quick-capture";
@@ -165,19 +166,14 @@ export function FocusCard({
   if (!started)
     return (
       <section className="focus-home" aria-labelledby="focus-start-title">
-        <h1 className="visually-hidden" id="focus-start-title">
-          專注
-        </h1>
+        <header className="camera-heading">
+          <h1 className="studio-heading" id="focus-start-title">
+            專注
+          </h1>
+          <p className="shutter-note">按快門換一張，點相片進入。</p>
+        </header>
+        <FocusCamera userId={userId} onStart={() => setStarted(true)} />
         <PwaRuntime userId={userId} />
-        <QuickCapture userId={userId} />
-        <button
-          className="focus-start-button"
-          type="button"
-          onClick={() => setStarted(true)}
-          aria-label="開始，顯示現在要做的工作"
-        >
-          <span className="focus-play-icon" aria-hidden="true" />
-        </button>
       </section>
     );
 

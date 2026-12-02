@@ -16,21 +16,20 @@ test("DEV-002 owner login, timezone, responsive navigation and logout", async ({
   await expect(
     page.getByRole("button", { name: "開始，顯示現在要做的工作" }),
   ).toBeVisible();
-  const box = await page.locator("aside").boundingBox();
-  const viewport = page.viewportSize();
-  if (!box || !viewport)
-    throw new Error("Viewport or navigation is unavailable");
-  if (info.project.name === "mobile") {
-    expect(box.y + box.height).toBe(viewport.height);
-    expect(box.width).toBe(viewport.width);
-  } else {
-    expect(box.x).toBe(0);
-    expect(box.height).toBe(viewport.height);
-  }
+  const trigger = page.getByRole("button", { name: "開啟選單" });
+  const menu = page.getByRole("dialog", { name: "主要選單" });
+  await trigger.click();
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("link")).toHaveCount(5);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
   for (const label of ["收件匣", "任務", "總覽", "設定", "專注"]) {
-    const link = page.getByRole("link", { name: label, exact: true });
+    await trigger.click();
+    const link = menu.getByRole("link", { name: label, exact: true });
+    const href = await link.getAttribute("href");
     await link.click();
-    await expect(link).toHaveAttribute("aria-current", "page");
+    await page.waitForURL((url) => url.pathname === href);
+    await expect(menu).not.toBeVisible();
   }
   await page.goto("/settings");
   await expect(page.getByLabel("工作時區")).toHaveValue("America/New_York");

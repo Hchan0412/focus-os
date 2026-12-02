@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/focus",
     scope: "/",
     display: "standalone",
-    background_color: "#f5f4ef",
-    theme_color: "#245c46",
+    background_color: "#faf9f4",
+    theme_color: "#4cadd2",
     icons: [
       {
         src: "/icons/focus-os-192.png",
