@@ -92,6 +92,8 @@ export function taskDto(row: DatabaseRow) {
     targetDate: value<string | null>(row, "target_date"),
     earliestStartAt: value<string | null>(row, "earliest_start_at"),
     reviewAt: value<string | null>(row, "review_at"),
+    calendarStartAt: value<string | null>(row, "calendar_start_at"),
+    calendarEndAt: value<string | null>(row, "calendar_end_at"),
     originalEstimateMin: value<number | null>(row, "original_estimate_min"),
     adjustedEstimateMin: value<number | null>(row, "adjusted_estimate_min"),
     remainingMin: value<number | null>(row, "remaining_min"),

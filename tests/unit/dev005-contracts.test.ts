@@ -29,6 +29,29 @@ describe("DEV-005 API contracts", () => {
     expect(result.success).toBe(false);
   });
 
+  it("requires a complete and ordered Google Calendar schedule", () => {
+    expect(
+      taskDraft.safeParse({
+        ...minimumTask,
+        calendarStartAt: "2026-12-03T01:00:00Z",
+      }).success,
+    ).toBe(false);
+    expect(
+      taskDraft.safeParse({
+        ...minimumTask,
+        calendarStartAt: "2026-12-03T02:00:00Z",
+        calendarEndAt: "2026-12-03T01:00:00Z",
+      }).success,
+    ).toBe(false);
+    expect(
+      taskDraft.safeParse({
+        ...minimumTask,
+        calendarStartAt: "2026-12-03T01:00:00Z",
+        calendarEndAt: "2026-12-03T02:00:00Z",
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects unknown fields and whitespace-only inbox text", () => {
     expect(
       taskDraft.safeParse({ ...minimumTask, userId: crypto.randomUUID() })

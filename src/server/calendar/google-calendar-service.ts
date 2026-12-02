@@ -5,6 +5,10 @@ import type {
   CalendarStatusView,
   CalendarSyncState,
 } from "@/contracts/calendar-integration";
+import type {
+  TaskCalendarReadiness,
+  TaskCalendarSyncView,
+} from "@/contracts/task-calendar-sync";
 import {
   formatDateInTimeZone,
   localDateTimeToIso,
@@ -15,20 +19,25 @@ import {
   databaseProblem,
   requireSuccessfulMutation,
 } from "@/server/repositories/mutations";
+import { taskDto } from "@/server/repositories/rows";
 import {
   buildGoogleAuthorizationUrl,
   createPkcePair,
   exchangeGoogleAuthorizationCode,
+  GOOGLE_CALENDAR_EVENTS_SCOPE,
   GoogleCalendarError,
+  type GoogleCalendarEventInput,
   type GoogleCalendarSummary,
   type GoogleOAuthConfig,
   type GoogleToken,
   googleOAuthConfig,
+  insertGoogleCalendarEvent,
   listGoogleCalendars,
   normalizeGoogleFreeBusy,
   queryGoogleFreeBusy,
   refreshGoogleAccessToken,
   revokeGoogleToken,
+  updateGoogleCalendarEvent,
 } from "./google-calendar";
 import {
   googleTokenEncryptionAvailable,
@@ -49,6 +58,7 @@ type ConnectionRow = {
   key_version: string;
   granted_scopes: string[];
   last_refreshed_at: string | null;
+  task_sync_source_id: string | null;
 };
 
 type SourceRow = {
@@ -84,11 +94,14 @@ type SourceCatalogEntry = {
 const accessTokenStore = globalThis as typeof globalThis & {
   __focusGoogleAccessTokens?: Map<string, Promise<GoogleToken>>;
   __focusGoogleCalendarSyncs?: Map<string, Promise<SyncOutcome>>;
+  __focusTaskCalendarSyncs?: Map<string, Promise<TaskCalendarSyncResult>>;
 };
 const accessTokens = accessTokenStore.__focusGoogleAccessTokens ?? new Map();
 const activeSyncs = accessTokenStore.__focusGoogleCalendarSyncs ?? new Map();
+const activeTaskSyncs = accessTokenStore.__focusTaskCalendarSyncs ?? new Map();
 accessTokenStore.__focusGoogleAccessTokens = accessTokens;
 accessTokenStore.__focusGoogleCalendarSyncs = activeSyncs;
+accessTokenStore.__focusTaskCalendarSyncs = activeTaskSyncs;
 
 export type CalendarSnapshotData = {
   status: CalendarStatusView;
@@ -101,6 +114,13 @@ export type SyncOutcome = {
   status: CalendarStatusView;
   successCount: number;
   failureCount: number;
+};
+
+export type TaskCalendarSyncResult = {
+  synced: boolean;
+  message: string;
+  task: ReturnType<typeof taskDto>;
+  calendarSync: TaskCalendarSyncView;
 };
 
 export function googleCalendarSyncEnabled(
@@ -263,6 +283,15 @@ export async function getGoogleCalendarStatus(
     now,
   });
   const selected = sources.filter((source) => source.selected);
+  const taskSyncSourceId = connectionRow
+    ? value<string | null>(connectionRow, "task_sync_source_id")
+    : null;
+  const taskSyncSource = sources.find(
+    (source) => source.id === taskSyncSourceId,
+  );
+  const grantedScopes = connectionRow
+    ? value<string[]>(connectionRow, "granted_scopes")
+    : [];
   const lastSuccessAt = latestTimestamp(
     selected.map((source) => source.lastSuccessAt),
   );
@@ -298,6 +327,11 @@ export async function getGoogleCalendarStatus(
     coverageStart,
     coverageEnd,
     selectedSourceCount: selected.length,
+    eventWriteAuthorized:
+      connectionRow?.status === "connected" &&
+      grantedScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE),
+    taskSyncSourceId,
+    taskSyncSourceName: taskSyncSource?.displayName ?? null,
     sources,
     latestRun,
   };
@@ -608,6 +642,28 @@ export async function updateGoogleCalendarSources(
       p_request_hash: input.requestHash,
     },
   );
+  if (response.error) throw databaseProblem(response.error);
+  requireSuccessfulMutation(response.data as Record<string, unknown>);
+  return getGoogleCalendarStatus(client);
+}
+
+export async function updateGoogleTaskCalendarDestination(
+  client: SupabaseClient,
+  input: {
+    connectionId: string;
+    expectedVersion: number;
+    destinationSourceId: string | null;
+    mutationId: string;
+    requestHash: string;
+  },
+) {
+  const response = await client.rpc("set_google_task_calendar_destination", {
+    p_connection_id: input.connectionId,
+    p_destination_source_id: input.destinationSourceId,
+    p_expected_version: input.expectedVersion,
+    p_mutation_id: input.mutationId,
+    p_request_hash: input.requestHash,
+  });
   if (response.error) throw databaseProblem(response.error);
   requireSuccessfulMutation(response.data as Record<string, unknown>);
   return getGoogleCalendarStatus(client);
@@ -949,4 +1005,312 @@ export async function disconnectGoogleCalendar(
   if (response.ok === false)
     throw new RequestProblem(404, "NOT_FOUND", "找不到 Google Calendar 連接");
   return getGoogleCalendarStatus(client);
+}
+
+export function taskCalendarReadiness(
+  status: CalendarStatusView,
+): TaskCalendarReadiness {
+  if (!status.enabled)
+    return {
+      state: "disabled",
+      destinationSourceId: null,
+      destinationName: null,
+      message: "Google Calendar 任務同步尚未啟用。",
+    };
+  if (!status.configured)
+    return {
+      state: "configuration_required",
+      destinationSourceId: null,
+      destinationName: null,
+      message: "Google Calendar 伺服器設定尚未完成。",
+    };
+  if (!status.connectionId || status.state === "not_connected")
+    return {
+      state: "not_connected",
+      destinationSourceId: null,
+      destinationName: null,
+      message: "請先在設定頁連接 Google Calendar。",
+    };
+  if (status.reauthorizationRequired)
+    return {
+      state: "needs_reauth",
+      destinationSourceId: status.taskSyncSourceId,
+      destinationName: status.taskSyncSourceName,
+      message: "Google 授權已失效，請在設定頁重新連接。",
+    };
+  if (!status.eventWriteAuthorized)
+    return {
+      state: "needs_reauth",
+      destinationSourceId: status.taskSyncSourceId,
+      destinationName: status.taskSyncSourceName,
+      message: "目前只有日曆讀取權限；請在設定頁重新授權任務同步。",
+    };
+  if (!status.taskSyncSourceId)
+    return {
+      state: "needs_destination",
+      destinationSourceId: null,
+      destinationName: null,
+      message: "請在設定頁選擇任務要寫入的 Google 日曆。",
+    };
+  return {
+    state: "ready",
+    destinationSourceId: status.taskSyncSourceId,
+    destinationName: status.taskSyncSourceName,
+    message: `任務會同步到「${status.taskSyncSourceName ?? "所選日曆"}」。`,
+  };
+}
+
+export async function getGoogleTaskCalendarReadiness(client: SupabaseClient) {
+  return taskCalendarReadiness(await getGoogleCalendarStatus(client));
+}
+
+function taskCalendarEventInput(
+  task: Record<string, unknown>,
+  timezone: string,
+): GoogleCalendarEventInput {
+  return {
+    title: value<string>(task, "title"),
+    description: value<string | null>(task, "description"),
+    status: value<string>(task, "status"),
+    startAt: value<string>(task, "calendar_start_at"),
+    endAt: value<string>(task, "calendar_end_at"),
+    timezone,
+    taskId: value<string>(task, "id"),
+  };
+}
+
+function calendarSyncView(row: Record<string, unknown>): TaskCalendarSyncView {
+  return {
+    sourceId: value<string>(row, "sourceId"),
+    externalEventId: value<string | null>(row, "externalEventId"),
+    externalEventUrl: value<string | null>(row, "externalEventUrl"),
+    status: value<TaskCalendarSyncView["status"]>(row, "status"),
+    syncedTaskVersion: value<number>(row, "syncedTaskVersion"),
+    lastSyncedAt: value<string | null>(row, "lastSyncedAt"),
+    lastAttemptAt: value<string | null>(row, "lastAttemptAt"),
+    errorCode: value<string | null>(row, "errorCode"),
+  };
+}
+
+async function completeTaskCalendarSyncFailure(
+  client: SupabaseClient,
+  input: {
+    taskId: string;
+    expectedVersion: number;
+    mutationId: string;
+    requestHash: string;
+    sourceId: string;
+    existingEventId: string | null;
+    status: "needs_reauth" | "error";
+    errorCode: string;
+  },
+) {
+  const { data, error } = await client.rpc(
+    "complete_task_google_calendar_sync",
+    {
+      p_task_id: input.taskId,
+      p_expected_version: input.expectedVersion,
+      p_mutation_id: input.mutationId,
+      p_request_hash: input.requestHash,
+      p_source_id: input.sourceId,
+      p_external_event_id: input.existingEventId,
+      p_external_event_url: null,
+      p_event_etag: null,
+      p_status: input.status,
+      p_error_code: input.errorCode,
+    },
+  );
+  if (error) throw databaseProblem(error);
+  const response = data as Record<string, unknown>;
+  requireSuccessfulMutation(response);
+  return {
+    synced: false,
+    message:
+      input.status === "needs_reauth"
+        ? "Google 授權已失效，任務未同步；請到設定頁重新連接。"
+        : "未能同步到 Google Calendar；任務本身已安全保存，可以重試。",
+    task: taskDto(value<Record<string, unknown>>(response, "task")),
+    calendarSync: calendarSyncView(
+      value<Record<string, unknown>>(response, "calendarSync"),
+    ),
+  } satisfies TaskCalendarSyncResult;
+}
+
+export async function syncTaskToGoogleCalendar(
+  client: SupabaseClient,
+  input: {
+    taskId: string;
+    expectedVersion: number;
+    mutationId: string;
+    requestHash: string;
+    timezone: string;
+  },
+) {
+  const currentUser = await client.auth.getUser();
+  const userId = currentUser.data.user?.id;
+  if (!userId) throw new RequestProblem(401, "UNAUTHENTICATED", "請先登入");
+  const key = `${userId}:${input.taskId}`;
+  const active = activeTaskSyncs.get(key);
+  if (active) return active;
+
+  const operation = (async (): Promise<TaskCalendarSyncResult> => {
+    const begin = await client.rpc("begin_task_google_calendar_sync", {
+      p_task_id: input.taskId,
+      p_expected_version: input.expectedVersion,
+      p_mutation_id: input.mutationId,
+      p_request_hash: input.requestHash,
+    });
+    if (begin.error) throw databaseProblem(begin.error);
+    const beginData = begin.data as Record<string, unknown>;
+    requireSuccessfulMutation(beginData);
+    if (beginData.completed === true) {
+      const stored = value<Record<string, unknown>>(beginData, "result");
+      return {
+        synced: true,
+        message: "這個任務已同步到 Google Calendar。",
+        task: taskDto(value<Record<string, unknown>>(stored, "task")),
+        calendarSync: calendarSyncView(
+          value<Record<string, unknown>>(stored, "calendarSync"),
+        ),
+      };
+    }
+
+    const task = value<Record<string, unknown>>(beginData, "task");
+    const sourceId = value<string>(beginData, "sourceId");
+    const externalCalendarId = value<string>(beginData, "externalCalendarId");
+    const existingEvent = value<Record<string, unknown> | null>(
+      beginData,
+      "existingEvent",
+    );
+    const existingEventId = existingEvent
+      ? value<string | null>(existingEvent, "externalEventId")
+      : null;
+    const existingSourceId = existingEvent
+      ? value<string>(existingEvent, "sourceId")
+      : null;
+    const connection = (await loadConnection(client)) as ConnectionRow | null;
+    const config = googleOAuthConfig();
+    if (connection?.status !== "connected" || !config)
+      throw new RequestProblem(
+        409,
+        "NOT_CONNECTED",
+        "請先連接 Google Calendar",
+      );
+    if (!connection.granted_scopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE))
+      return completeTaskCalendarSyncFailure(client, {
+        taskId: input.taskId,
+        expectedVersion: input.expectedVersion,
+        mutationId: input.mutationId,
+        requestHash: input.requestHash,
+        sourceId,
+        existingEventId,
+        status: "needs_reauth",
+        errorCode: "calendar.events_scope_required",
+      });
+
+    let token: GoogleToken;
+    try {
+      token = await accessTokenForConnection(client, config, connection);
+    } catch (error) {
+      const code = failureCode(error);
+      if (code === "authorization_denied") {
+        accessTokens.delete(connection.id);
+        await client.rpc("mark_google_calendar_reauth_required");
+      }
+      return completeTaskCalendarSyncFailure(client, {
+        taskId: input.taskId,
+        expectedVersion: input.expectedVersion,
+        mutationId: input.mutationId,
+        requestHash: input.requestHash,
+        sourceId,
+        existingEventId,
+        status: code === "authorization_denied" ? "needs_reauth" : "error",
+        errorCode: code,
+      });
+    }
+
+    const eventInput = taskCalendarEventInput(task, input.timezone);
+    try {
+      let event: Awaited<ReturnType<typeof insertGoogleCalendarEvent>>;
+      if (existingEventId && existingSourceId === sourceId) {
+        try {
+          event = await updateGoogleCalendarEvent(
+            token.accessToken,
+            externalCalendarId,
+            existingEventId,
+            eventInput,
+            timedFetch(),
+          );
+        } catch (error) {
+          if (
+            error instanceof GoogleCalendarError &&
+            error.code === "not_found"
+          ) {
+            event = await insertGoogleCalendarEvent(
+              token.accessToken,
+              externalCalendarId,
+              eventInput,
+              timedFetch(),
+            );
+          } else {
+            throw error;
+          }
+        }
+      } else {
+        event = await insertGoogleCalendarEvent(
+          token.accessToken,
+          externalCalendarId,
+          eventInput,
+          timedFetch(),
+        );
+      }
+
+      const completed = await client.rpc("complete_task_google_calendar_sync", {
+        p_task_id: input.taskId,
+        p_expected_version: input.expectedVersion,
+        p_mutation_id: input.mutationId,
+        p_request_hash: input.requestHash,
+        p_source_id: sourceId,
+        p_external_event_id: event.id,
+        p_external_event_url: event.htmlLink,
+        p_event_etag: event.etag,
+        p_status: "synced",
+        p_error_code: null,
+      });
+      if (completed.error) throw databaseProblem(completed.error);
+      const response = completed.data as Record<string, unknown>;
+      requireSuccessfulMutation(response);
+      return {
+        synced: true,
+        message: "任務已同步到 Google Calendar。",
+        task: taskDto(value<Record<string, unknown>>(response, "task")),
+        calendarSync: calendarSyncView(
+          value<Record<string, unknown>>(response, "calendarSync"),
+        ),
+      };
+    } catch (error) {
+      const code = failureCode(error);
+      if (code === "authorization_denied") {
+        accessTokens.delete(connection.id);
+        await client.rpc("mark_google_calendar_reauth_required");
+      }
+      return completeTaskCalendarSyncFailure(client, {
+        taskId: input.taskId,
+        expectedVersion: input.expectedVersion,
+        mutationId: input.mutationId,
+        requestHash: input.requestHash,
+        sourceId,
+        existingEventId,
+        status: code === "authorization_denied" ? "needs_reauth" : "error",
+        errorCode: code,
+      });
+    }
+  })();
+
+  activeTaskSyncs.set(key, operation);
+  try {
+    return await operation;
+  } finally {
+    activeTaskSyncs.delete(key);
+  }
 }

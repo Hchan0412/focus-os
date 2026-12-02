@@ -5,9 +5,12 @@ export const GOOGLE_CALENDAR_FREEBUSY_SCOPE =
   "https://www.googleapis.com/auth/calendar.freebusy";
 export const GOOGLE_CALENDAR_LIST_READONLY_SCOPE =
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+export const GOOGLE_CALENDAR_EVENTS_SCOPE =
+  "https://www.googleapis.com/auth/calendar.events";
 export const GOOGLE_CALENDAR_SCOPES = [
   GOOGLE_CALENDAR_FREEBUSY_SCOPE,
   GOOGLE_CALENDAR_LIST_READONLY_SCOPE,
+  GOOGLE_CALENDAR_EVENTS_SCOPE,
 ] as const;
 
 const GOOGLE_AUTHORIZATION_ENDPOINT =
@@ -18,6 +21,8 @@ const GOOGLE_CALENDAR_LIST_ENDPOINT =
   "https://www.googleapis.com/calendar/v3/users/me/calendarList";
 const GOOGLE_FREEBUSY_ENDPOINT =
   "https://www.googleapis.com/calendar/v3/freeBusy";
+const GOOGLE_CALENDAR_EVENTS_ENDPOINT =
+  "https://www.googleapis.com/calendar/v3/calendars";
 
 export type FetchLike = (
   input: string | URL | Request,
@@ -70,11 +75,28 @@ export type NormalizedFreeBusy = {
   coverageEnd: string;
 };
 
+export type GoogleCalendarEventInput = {
+  title: string;
+  description: string | null;
+  status: string;
+  startAt: string;
+  endAt: string;
+  timezone: string;
+  taskId: string;
+};
+
+export type GoogleCalendarEvent = {
+  id: string;
+  etag: string | null;
+  htmlLink: string | null;
+};
+
 type GoogleCalendarErrorCode =
   | "authorization_denied"
   | "configuration"
   | "refresh_token_missing"
   | "google_api_error"
+  | "not_found"
   | "invalid_response";
 
 export class GoogleCalendarError extends Error {
@@ -160,6 +182,14 @@ const freeBusyResponse = z
   })
   .passthrough();
 
+const calendarEventResponse = z
+  .object({
+    id: z.string().min(1),
+    etag: z.string().optional(),
+    htmlLink: z.string().url().optional(),
+  })
+  .passthrough();
+
 function getConfiguredValue(
   env: Record<string, string | undefined>,
   key: string,
@@ -213,7 +243,10 @@ export function buildGoogleAuthorizationUrl(
   return url;
 }
 
-async function readTokenResponse(response: Response) {
+async function readTokenResponse(
+  response: Response,
+  requiredScopes: readonly string[] = [],
+) {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsedError = tokenErrorResponse.safeParse(body);
@@ -238,7 +271,7 @@ async function readTokenResponse(response: Response) {
       response.status,
     );
   const grantedScopes = new Set(parsed.data.scope.split(/\s+/).filter(Boolean));
-  if (GOOGLE_CALENDAR_SCOPES.some((scope) => !grantedScopes.has(scope)))
+  if (requiredScopes.some((scope) => !grantedScopes.has(scope)))
     throw new GoogleCalendarError(
       "authorization_denied",
       "Google 未授予所需的日曆讀取權限，請重新連接。",
@@ -272,7 +305,7 @@ export async function exchangeGoogleAuthorizationCode(
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
-  const token = await readTokenResponse(response);
+  const token = await readTokenResponse(response, GOOGLE_CALENDAR_SCOPES);
   if (!token.refreshToken)
     throw new GoogleCalendarError(
       "refresh_token_missing",
@@ -318,17 +351,109 @@ export async function revokeGoogleToken(
     );
 }
 
-async function readGoogleJson(response: Response, operation: string) {
+async function readGoogleJson(
+  response: Response,
+  operation: string,
+  options: { allowNotFound?: boolean } = {},
+) {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok)
     throw new GoogleCalendarError(
-      response.status === 401 || response.status === 403
-        ? "authorization_denied"
-        : "google_api_error",
+      response.status === 404 && options.allowNotFound
+        ? "not_found"
+        : response.status === 401 || response.status === 403
+          ? "authorization_denied"
+          : "google_api_error",
       `${operation} 失敗。`,
       response.status,
     );
   return body;
+}
+
+function eventEndpoint(calendarId: string, eventId?: string) {
+  const encodedCalendarId = encodeURIComponent(calendarId);
+  const encodedEventId = eventId ? `/${encodeURIComponent(eventId)}` : "";
+  return `${GOOGLE_CALENDAR_EVENTS_ENDPOINT}/${encodedCalendarId}/events${encodedEventId}?sendUpdates=none`;
+}
+
+function eventBody(input: GoogleCalendarEventInput) {
+  const detail = [
+    input.description?.trim() || null,
+    `FOCUS OS 任務狀態：${input.status}`,
+  ]
+    .filter((entry): entry is string => Boolean(entry))
+    .join("\n\n")
+    .slice(0, 8_000);
+  return {
+    summary: input.title,
+    description: detail,
+    start: { dateTime: input.startAt, timeZone: input.timezone },
+    end: { dateTime: input.endAt, timeZone: input.timezone },
+    transparency: "opaque",
+    extendedProperties: {
+      private: {
+        focusOsTaskId: input.taskId,
+        focusOsManaged: "true",
+      },
+    },
+  };
+}
+
+function parseCalendarEvent(body: unknown, operation: string) {
+  const parsed = calendarEventResponse.safeParse(body);
+  if (!parsed.success)
+    throw new GoogleCalendarError(
+      "invalid_response",
+      `${operation}回應格式無效。`,
+    );
+  return {
+    id: parsed.data.id,
+    etag: parsed.data.etag ?? null,
+    htmlLink: parsed.data.htmlLink ?? null,
+  } satisfies GoogleCalendarEvent;
+}
+
+export async function insertGoogleCalendarEvent(
+  accessToken: string,
+  calendarId: string,
+  input: GoogleCalendarEventInput,
+  fetchImpl: FetchLike = fetch,
+) {
+  const response = await fetchImpl(eventEndpoint(calendarId), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(eventBody(input)),
+  });
+  return parseCalendarEvent(
+    await readGoogleJson(response, "建立 Google 日曆事件"),
+    "建立 Google 日曆事件",
+  );
+}
+
+export async function updateGoogleCalendarEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  input: GoogleCalendarEventInput,
+  fetchImpl: FetchLike = fetch,
+) {
+  const response = await fetchImpl(eventEndpoint(calendarId, eventId), {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(eventBody(input)),
+  });
+  return parseCalendarEvent(
+    await readGoogleJson(response, "更新 Google 日曆事件", {
+      allowNotFound: true,
+    }),
+    "更新 Google 日曆事件",
+  );
 }
 
 export async function listGoogleCalendars(

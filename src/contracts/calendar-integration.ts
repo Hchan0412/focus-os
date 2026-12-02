@@ -68,6 +68,9 @@ export type CalendarStatusView = {
   coverageStart: string | null;
   coverageEnd: string | null;
   selectedSourceCount: number;
+  eventWriteAuthorized: boolean;
+  taskSyncSourceId: string | null;
+  taskSyncSourceName: string | null;
   sources: CalendarSourceView[];
   latestRun: {
     id: string;

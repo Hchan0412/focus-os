@@ -1315,12 +1315,14 @@ dialog::backdrop {
   margin-top: 1.5rem;
 }
 .task-detail-description,
-.task-detail-dependencies {
+.task-detail-dependencies,
+.task-calendar-sync {
   border-top: 1px solid var(--edge);
   padding-top: 1rem;
 }
 .task-detail-description h3,
-.task-detail-dependencies h3 {
+.task-detail-dependencies h3,
+.task-calendar-sync h3 {
   margin: 0 0 0.45rem;
   font-size: 1rem;
 }
@@ -1370,6 +1372,56 @@ dialog::backdrop {
   border: 1px solid var(--edge);
   border-radius: 999px;
   padding: 0.15rem 0.65rem;
+}
+.task-calendar-sync {
+  display: grid;
+  gap: 0.75rem;
+}
+.task-calendar-sync-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.task-calendar-sync-heading p,
+.task-calendar-readiness,
+.task-calendar-meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.task-calendar-sync-heading p,
+.task-calendar-readiness {
+  font-size: 0.9rem;
+  opacity: 0.76;
+}
+.task-calendar-status {
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+.task-calendar-status-synced {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.task-calendar-status-pending {
+  border-color: light-dark(#9b6c12, #f1c56d);
+  color: light-dark(#78520d, #f1c56d);
+}
+.task-calendar-status-error,
+.task-calendar-status-needs_reauth {
+  border-color: light-dark(#a33b32, #ffaaa2);
+  color: light-dark(#8e2d26, #ffc1bc);
+}
+.task-calendar-error {
+  margin: 0;
+  color: light-dark(#8e2d26, #ffc1bc);
+  font-size: 0.85rem;
+}
+.task-calendar-sync .primary-button {
+  width: fit-content;
 }
 .task-detail-updated {
   margin: 0;
@@ -1512,6 +1564,13 @@ form .archive-button {
   form .archive-button {
     width: 100%;
     margin-left: 0;
+  }
+  .task-calendar-sync-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .task-calendar-sync .primary-button {
+    width: 100%;
   }
 }
 
@@ -2115,6 +2174,16 @@ form .capacity-clear {
 .calendar-warning,
 .settings-message.error {
   color: light-dark(#8e2d26, #ffc1bc);
+}
+.calendar-destination-field {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 32rem;
+  font-weight: 650;
+}
+.calendar-destination-field select {
+  min-height: 44px;
+  width: 100%;
 }
 .task-field-note {
   font-size: 0.78rem;

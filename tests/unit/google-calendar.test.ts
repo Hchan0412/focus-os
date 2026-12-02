@@ -7,11 +7,13 @@ import {
   type GoogleCalendarError,
   type GoogleOAuthConfig,
   googleOAuthConfig,
+  insertGoogleCalendarEvent,
   listGoogleCalendars,
   mergeBusyIntervals,
   normalizeGoogleFreeBusy,
   queryGoogleFreeBusy,
   refreshGoogleAccessToken,
+  updateGoogleCalendarEvent,
 } from "../../src/server/calendar/google-calendar";
 
 const config: GoogleOAuthConfig = {
@@ -36,6 +38,7 @@ describe("DEV-004 Google Calendar PoC", () => {
     expect(url.searchParams.get("scope")?.split(" ")).toEqual([
       "https://www.googleapis.com/auth/calendar.freebusy",
       "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.events",
     ]);
     expect(url.searchParams.get("access_type")).toBe("offline");
     expect(url.searchParams.get("prompt")).toBe("consent");
@@ -63,7 +66,7 @@ describe("DEV-004 Google Calendar PoC", () => {
         expires_in: 3600,
         token_type: "Bearer",
         scope:
-          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events",
       }),
     );
     await expect(
@@ -82,7 +85,7 @@ describe("DEV-004 Google Calendar PoC", () => {
         expires_in: 3600,
         token_type: "Bearer",
         scope:
-          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events",
       }),
     );
     const token = await refreshGoogleAccessToken(
@@ -255,5 +258,85 @@ describe("DEV-004 Google Calendar PoC", () => {
         ),
       }),
     ).rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("creates one opaque Google event for a scheduled task", async () => {
+    const fetchMock = vi.fn<FetchLike>(async () =>
+      jsonResponse({
+        id: "event-123",
+        etag: '"etag-1"',
+        htmlLink: "https://calendar.google.com/calendar/event?eid=example",
+      }),
+    );
+    const event = await insertGoogleCalendarEvent(
+      "access",
+      "primary@example.com",
+      {
+        title: "交客戶報告",
+        description: "整理最新數字",
+        status: "ready",
+        startAt: "2026-12-03T01:00:00.000Z",
+        endAt: "2026-12-03T02:00:00.000Z",
+        timezone: "Asia/Hong_Kong",
+        taskId: "11111111-1111-4111-8111-111111111111",
+      },
+      fetchMock,
+    );
+    expect(event).toEqual({
+      id: "event-123",
+      etag: '"etag-1"',
+      htmlLink: "https://calendar.google.com/calendar/event?eid=example",
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url.toString()).toContain(
+      "/calendars/primary%40example.com/events?sendUpdates=none",
+    );
+    expect(init?.method).toBe("POST");
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      summary: "交客戶報告",
+      transparency: "opaque",
+      start: {
+        dateTime: "2026-12-03T01:00:00.000Z",
+        timeZone: "Asia/Hong_Kong",
+      },
+      end: {
+        dateTime: "2026-12-03T02:00:00.000Z",
+        timeZone: "Asia/Hong_Kong",
+      },
+      extendedProperties: {
+        private: {
+          focusOsTaskId: "11111111-1111-4111-8111-111111111111",
+          focusOsManaged: "true",
+        },
+      },
+    });
+  });
+
+  it("updates the existing Google event instead of creating another", async () => {
+    const fetchMock = vi.fn<FetchLike>(async () =>
+      jsonResponse({ id: "event-123", etag: '"etag-2"' }),
+    );
+    await updateGoogleCalendarEvent(
+      "access",
+      "primary",
+      "event-123",
+      {
+        title: "交客戶報告（已完成）",
+        description: null,
+        status: "completed",
+        startAt: "2026-12-03T01:00:00.000Z",
+        endAt: "2026-12-03T02:00:00.000Z",
+        timezone: "Asia/Hong_Kong",
+        taskId: "11111111-1111-4111-8111-111111111111",
+      },
+      fetchMock,
+    );
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url.toString()).toContain("/events/event-123?sendUpdates=none");
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(String(init?.body)).description).toContain(
+      "FOCUS OS 任務狀態：completed",
+    );
   });
 });

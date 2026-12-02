@@ -3,11 +3,13 @@ import { test } from "node:test";
 import {
   buildGoogleAuthorizationUrl,
   createPkcePair,
+  insertGoogleCalendarEvent,
   listGoogleCalendars,
   mergeBusyIntervals,
   normalizeGoogleFreeBusy,
   queryGoogleFreeBusy,
   refreshGoogleAccessToken,
+  updateGoogleCalendarEvent,
 } from "../../../src/server/calendar/google-calendar.ts";
 
 const config = {
@@ -29,6 +31,7 @@ test("DEV-004A uses only the approved scopes and offline PKCE", () => {
   assert.deepEqual(url.searchParams.get("scope").split(" "), [
     "https://www.googleapis.com/auth/calendar.freebusy",
     "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
   ]);
   assert.equal(url.searchParams.get("access_type"), "offline");
   assert.equal(url.searchParams.get("prompt"), "consent");
@@ -46,7 +49,7 @@ test("DEV-004A refreshes access credentials", async () => {
         expires_in: 3600,
         token_type: "Bearer",
         scope:
-          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+          "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events",
       }),
   );
   assert.equal(token.accessToken, "new-access-token");
@@ -174,4 +177,45 @@ test("DEV-004B merges overlapping calendars without double-counting", () => {
       },
     ],
   );
+});
+
+test("DEV-025 creates and updates only the task-owned Google event", async () => {
+  const requests = [];
+  const fetchImpl = async (input, init) => {
+    requests.push({ url: input.toString(), init });
+    return jsonResponse({
+      id: "task-event-1",
+      etag: `"etag-${requests.length}"`,
+      htmlLink: "https://calendar.google.com/calendar/event?eid=task-event-1",
+    });
+  };
+  const input = {
+    title: "提交工作報告",
+    description: "先完成結果摘要",
+    status: "ready",
+    startAt: "2026-12-04T01:00:00.000Z",
+    endAt: "2026-12-04T02:00:00.000Z",
+    timezone: "Asia/Hong_Kong",
+    taskId: "11111111-1111-4111-8111-111111111111",
+  };
+  await insertGoogleCalendarEvent(
+    "access",
+    "owner@example.com",
+    input,
+    fetchImpl,
+  );
+  await updateGoogleCalendarEvent(
+    "access",
+    "owner@example.com",
+    "task-event-1",
+    input,
+    fetchImpl,
+  );
+  assert.equal(requests[0].init.method, "POST");
+  assert.equal(requests[1].init.method, "PATCH");
+  assert.match(requests[1].url, /events\/task-event-1\?sendUpdates=none$/);
+  const event = JSON.parse(requests[0].init.body);
+  assert.equal(event.transparency, "opaque");
+  assert.equal(event.extendedProperties.private.focusOsManaged, "true");
+  assert.equal(event.extendedProperties.private.focusOsTaskId, input.taskId);
 });

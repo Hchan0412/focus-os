@@ -44,8 +44,17 @@ export function GoogleCalendarSettings({
       .filter((source) => source.selected)
       .map((source) => source.id),
   );
+  const [destinationId, setDestinationId] = useState(
+    initialStatus.taskSyncSourceId ?? "",
+  );
   const [busy, setBusy] = useState<
-    "connect" | "refresh" | "save" | "sync" | "disconnect" | null
+    | "connect"
+    | "refresh"
+    | "save"
+    | "destination"
+    | "sync"
+    | "disconnect"
+    | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -57,6 +66,7 @@ export function GoogleCalendarSettings({
         .filter((source) => source.selected)
         .map((source) => source.id),
     );
+    setDestinationId(next.taskSyncSourceId ?? "");
   }
 
   async function connect() {
@@ -102,6 +112,9 @@ export function GoogleCalendarSettings({
         result.sources
           .filter((source) => source.selected)
           .map((source) => source.id),
+      );
+      setDestinationId((current) =>
+        result.sources.some((source) => source.id === current) ? current : "",
       );
       setMessage("已重新讀取 Google 日曆清單；未選取的日曆不會查詢忙碌時段。");
     } catch (refreshError) {
@@ -155,6 +168,44 @@ export function GoogleCalendarSettings({
       setError(true);
       setMessage(
         saveError instanceof Error ? saveError.message : "未能儲存日曆來源。",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveDestination() {
+    if (!status.connectionVersion) return;
+    setBusy("destination");
+    setError(false);
+    setMessage(null);
+    try {
+      const next = await request<CalendarStatusView>(
+        "/api/v1/calendar/google/task-sync",
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedVersion: status.connectionVersion,
+            destinationSourceId: destinationId || null,
+          }),
+        },
+      );
+      applyStatus(next);
+      setMessage(
+        next.taskSyncSourceName
+          ? `任務會同步到「${next.taskSyncSourceName}」。`
+          : "已停止新的任務同步；已建立的 Google 事件不會被刪除。",
+      );
+    } catch (saveError) {
+      setError(true);
+      setMessage(
+        saveError instanceof Error
+          ? saveError.message
+          : "未能儲存任務同步日曆。",
       );
     } finally {
       setBusy(null);
@@ -228,6 +279,10 @@ export function GoogleCalendarSettings({
     (selectedIds.length > 0 &&
       status.sources.filter((source) => source.selected).length !==
         selectedIds.length);
+  const writableSources = status.sources.filter(
+    (source) => source.accessRole === "owner" || source.accessRole === "writer",
+  );
+  const destinationChanged = destinationId !== (status.taskSyncSourceId ?? "");
 
   return (
     <section
@@ -237,7 +292,7 @@ export function GoogleCalendarSettings({
     >
       <div className="section-heading">
         <div>
-          <p className="eyebrow">只讀忙碌時段</p>
+          <p className="eyebrow">忙碌時段＋任務事件</p>
           <h2 id="google-calendar-title">Google Calendar</h2>
         </div>
         <span className={`calendar-state calendar-state-${status.state}`}>
@@ -261,9 +316,8 @@ export function GoogleCalendarSettings({
         </span>
       </div>
       <p>
-        只要求 FreeBusy
-        與日曆清單讀取權限。行程標題、地點、說明、與會者及附件不會被保存；FOCUS
-        OS 不提供任何 Google Calendar 寫入操作。
+        繼續只讀取忙碌起迄，並可在你選擇的日曆建立或更新由 FOCUS OS
+        任務產生的單一事件。系統不會讀取其他行程標題，也不會反向覆寫任務。
       </p>
       {!status.enabled || !status.configured ? (
         <div className="calendar-setup-note" role="status">
@@ -276,7 +330,8 @@ export function GoogleCalendarSettings({
         </div>
       ) : null}
       {status.state === "not_connected" ||
-      status.state === "reauthorization_required" ? (
+      status.state === "reauthorization_required" ||
+      (status.connectionId && !status.eventWriteAuthorized) ? (
         <button
           type="button"
           className="primary-button"
@@ -285,10 +340,16 @@ export function GoogleCalendarSettings({
         >
           {busy === "connect"
             ? "前往 Google…"
-            : status.state === "reauthorization_required"
+            : status.state === "reauthorization_required" ||
+                (status.connectionId && !status.eventWriteAuthorized)
               ? "重新連接 Google Calendar"
               : "連接 Google Calendar"}
         </button>
+      ) : null}
+      {status.connectionId && !status.eventWriteAuthorized ? (
+        <p className="calendar-warning" role="alert">
+          目前授權只有忙碌時段讀取。按上方「重新連接」可加入建立及更新任務事件的權限。
+        </p>
       ) : null}
       {status.sources.length > 0 ? (
         <>
@@ -343,6 +404,28 @@ export function GoogleCalendarSettings({
               </label>
             ))}
           </fieldset>
+          <fieldset className="calendar-list">
+            <legend>任務同步目的地</legend>
+            <p>
+              只有具備編輯權限的日曆可選。同步是單向的：FOCUS OS
+              會建立或更新事件，Google 日曆上的手動修改不會寫回任務。
+            </p>
+            <label className="calendar-destination-field">
+              <span>寫入日曆</span>
+              <select
+                value={destinationId}
+                onChange={(event) => setDestinationId(event.target.value)}
+                disabled={busy !== null || !status.eventWriteAuthorized}
+              >
+                <option value="">不指定，暫停新的同步</option>
+                {writableSources.map((source) => (
+                  <option value={source.id} key={source.id}>
+                    {source.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
           <div className="actions">
             <button
               type="button"
@@ -359,6 +442,18 @@ export function GoogleCalendarSettings({
               onClick={() => void saveSources()}
             >
               {busy === "save" ? "儲存中…" : "儲存日曆選擇"}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={
+                busy !== null ||
+                !destinationChanged ||
+                !status.eventWriteAuthorized
+              }
+              onClick={() => void saveDestination()}
+            >
+              {busy === "destination" ? "儲存中…" : "儲存任務同步日曆"}
             </button>
             <button
               type="button"

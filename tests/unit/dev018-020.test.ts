@@ -108,7 +108,7 @@ describe("DEV-018 Google token encryption", () => {
             expires_in: 3600,
             token_type: "Bearer",
             scope:
-              "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+              "https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events",
             refresh_token: "rotated-refresh",
           }),
           {

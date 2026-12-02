@@ -65,6 +65,8 @@ const taskFields = z
     targetDate: isoDate.nullable().optional(),
     earliestStartAt: isoDateTime.nullable().optional(),
     reviewAt: isoDateTime.nullable().optional(),
+    calendarStartAt: isoDateTime.nullable().optional(),
+    calendarEndAt: isoDateTime.nullable().optional(),
     originalEstimateMin: nullableMinutes,
     adjustedEstimateMin: nullableMinutes,
     remainingMin: nullableMinutes,
@@ -129,6 +131,22 @@ function validateTaskRules(
       code: "custom",
       path: ["currency"],
       message: "金額與幣別必須同時提供或同時留空",
+    });
+  if ((task.calendarStartAt == null) !== (task.calendarEndAt == null))
+    context.addIssue({
+      code: "custom",
+      path: ["calendarStartAt"],
+      message: "日曆開始與結束時間必須同時提供或同時留空",
+    });
+  if (
+    task.calendarStartAt &&
+    task.calendarEndAt &&
+    Date.parse(task.calendarEndAt) <= Date.parse(task.calendarStartAt)
+  )
+    context.addIssue({
+      code: "custom",
+      path: ["calendarEndAt"],
+      message: "日曆結束時間必須晚於開始時間",
     });
 }
 

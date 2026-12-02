@@ -9,6 +9,11 @@ import type {
   TaskStatus,
 } from "@/contracts/domain";
 import { maxTaskEstimateMin } from "@/contracts/domain";
+import type {
+  TaskCalendarReadiness,
+  TaskCalendarSyncView,
+} from "@/contracts/task-calendar-sync";
+import { localDateTimeToIso } from "@/domain/availability";
 import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
 
 export type TaskView = {
@@ -25,6 +30,8 @@ export type TaskView = {
   targetDate: string | null;
   earliestStartAt: string | null;
   reviewAt: string | null;
+  calendarStartAt: string | null;
+  calendarEndAt: string | null;
   originalEstimateMin: number | null;
   adjustedEstimateMin: number | null;
   remainingMin: number | null;
@@ -44,6 +51,7 @@ export type TaskView = {
   updatedAt: string;
   version: number;
   dependsOnTaskIds?: string[];
+  calendarSync: TaskCalendarSyncView | null;
 };
 
 export type TaskDependencyView = {
@@ -56,6 +64,7 @@ type TasksWorkspaceProps = {
   initialDependencies: TaskDependencyView[];
   initialLoadError?: string;
   initialSelectedTaskId?: string;
+  calendarReadiness: TaskCalendarReadiness;
   timezone: string;
 };
 
@@ -68,6 +77,8 @@ type TaskDraft = {
   deadlineKind: DeadlineKind;
   deadlineDate: string;
   targetDate: string;
+  calendarStart: string;
+  calendarEnd: string;
   originalEstimate: string;
   remaining: string;
   blockReason: string;
@@ -140,6 +151,36 @@ function dateFromTask(task: TaskView, timezone: string) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function localDateTimeFromIso(value: string | null, timezone: string) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(
+    parts
+      .filter(({ type }) => type !== "literal")
+      .map(({ type, value: partValue }) => [type, partValue]),
+  );
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+function localDateTimeToIsoValue(value: string, timezone: string) {
+  if (!value) return null;
+  const separator = value.indexOf("T");
+  if (separator < 0) return null;
+  return localDateTimeToIso(
+    value.slice(0, separator),
+    value.slice(separator + 1, separator + 6),
+    timezone,
+  );
+}
+
 function draftFromTask(
   task: TaskView,
   dependencies: TaskDependencyView[],
@@ -154,6 +195,8 @@ function draftFromTask(
     deadlineKind: task.deadlineKind,
     deadlineDate: dateFromTask(task, task.deadlineTimezone ?? timezone),
     targetDate: task.targetDate ?? "",
+    calendarStart: localDateTimeFromIso(task.calendarStartAt, timezone),
+    calendarEnd: localDateTimeFromIso(task.calendarEndAt, timezone),
     originalEstimate:
       task.originalEstimateMin == null
         ? ""
@@ -206,11 +249,34 @@ function timestampLabel(value: string, timezone: string) {
   }).format(new Date(value));
 }
 
+function calendarDateTimeLabel(value: string | null, timezone: string) {
+  if (!value) return "未設定";
+  return new Intl.DateTimeFormat("zh-HK", {
+    timeZone: timezone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function taskCalendarState(task: TaskView) {
+  if (!task.calendarStartAt || !task.calendarEndAt) return "no_schedule";
+  if (!task.calendarSync) return "not_synced";
+  if (task.calendarSync.status === "needs_reauth") return "needs_reauth";
+  if (task.calendarSync.status === "error") return "error";
+  if (
+    task.calendarSync.status === "pending" ||
+    task.calendarSync.syncedTaskVersion < task.version
+  )
+    return "pending";
+  return "synced";
+}
+
 export function TasksWorkspace({
   initialTasks,
   initialDependencies,
   initialLoadError,
   initialSelectedTaskId,
+  calendarReadiness,
   timezone,
 }: TasksWorkspaceProps) {
   const [tasks, setTasks] = useState(initialTasks);
@@ -234,6 +300,7 @@ export function TasksWorkspace({
   const [commitmentFilter, setCommitmentFilter] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -382,6 +449,45 @@ export function TasksWorkspace({
       });
       return;
     }
+    if (
+      (selectedDraft.calendarStart && !selectedDraft.calendarEnd) ||
+      (!selectedDraft.calendarStart && selectedDraft.calendarEnd)
+    ) {
+      setFeedback({
+        type: "error",
+        message: "日曆開始與結束時間必須同時填寫。",
+      });
+      return;
+    }
+    const calendarStartAt = localDateTimeToIsoValue(
+      selectedDraft.calendarStart,
+      timezone,
+    );
+    const calendarEndAt = localDateTimeToIsoValue(
+      selectedDraft.calendarEnd,
+      timezone,
+    );
+    if (
+      (selectedDraft.calendarStart && !calendarStartAt) ||
+      (selectedDraft.calendarEnd && !calendarEndAt)
+    ) {
+      setFeedback({
+        type: "error",
+        message: "日曆時間不完整或不符合工作時區，請重新選擇。",
+      });
+      return;
+    }
+    if (
+      calendarStartAt &&
+      calendarEndAt &&
+      Date.parse(calendarEndAt) <= Date.parse(calendarStartAt)
+    ) {
+      setFeedback({
+        type: "error",
+        message: "日曆結束時間必須晚於開始時間。",
+      });
+      return;
+    }
 
     setSaving(true);
     setFeedback(null);
@@ -411,6 +517,8 @@ export function TasksWorkspace({
               deadlineTimezone:
                 selectedDraft.deadlineKind === "none" ? null : timezone,
               targetDate: nullableText(selectedDraft.targetDate),
+              calendarStartAt,
+              calendarEndAt,
               originalEstimateMin: originalEstimate.minutes,
               remainingMin: remaining.minutes,
               blockReason:
@@ -429,13 +537,19 @@ export function TasksWorkspace({
           dependsOnTaskId,
         })),
       ]);
+      const updatedWithSync = {
+        ...updated,
+        calendarSync: selectedTask.calendarSync,
+      };
       setTasks((current) =>
-        current.map((task) => (task.id === updated.id ? updated : task)),
+        current.map((task) =>
+          task.id === updated.id ? updatedWithSync : task,
+        ),
       );
       setDrafts((current) => ({
         ...current,
         [updated.id]: draftFromTask(
-          updated,
+          updatedWithSync,
           (updated.dependsOnTaskIds ?? []).map((dependsOnTaskId) => ({
             taskId: updated.id,
             dependsOnTaskId,
@@ -461,8 +575,61 @@ export function TasksWorkspace({
     }
   }
 
+  async function syncTaskCalendar() {
+    if (!selectedTask || selectedTask.archivedAt || syncing) return;
+    if (!selectedTask.calendarStartAt || !selectedTask.calendarEndAt) {
+      setFeedback({
+        type: "error",
+        message: "請先編輯任務並設定日曆開始及結束時間。",
+      });
+      return;
+    }
+    setSyncing(true);
+    setFeedback(null);
+    try {
+      const result = await apiRequest<{
+        synced: boolean;
+        message: string;
+        task: TaskView;
+        calendarSync: TaskCalendarSyncView;
+      }>(`/api/v1/tasks/${selectedTask.id}/calendar-sync`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({ expectedVersion: selectedTask.version }),
+      });
+      const savedTask = {
+        ...result.task,
+        calendarSync: result.calendarSync,
+      };
+      setTasks((current) =>
+        current.map((task) => (task.id === savedTask.id ? savedTask : task)),
+      );
+      setDrafts((current) => ({
+        ...current,
+        [savedTask.id]: draftFromTask(savedTask, dependencies, timezone),
+      }));
+      setFeedback({
+        type: result.synced ? "success" : "error",
+        message: result.message,
+      });
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "未能同步到 Google Calendar，任務內容仍然保留。",
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function archiveTask() {
-    if (!selectedTask || selectedTask.archivedAt || saving) return;
+    if (!selectedTask || selectedTask.archivedAt || saving || syncing) return;
     if (
       !window.confirm(
         "封存後任務不會再出現在預設清單，但所有歷史及依賴會保留。要繼續嗎？",
@@ -628,6 +795,11 @@ export function TasksWorkspace({
                       <span className="task-badges">
                         <span>{statusLabels[task.status]}</span>
                         <span>{commitmentLabels[task.commitment]}</span>
+                        {task.calendarStartAt && <span>已排程</span>}
+                        {task.calendarSync &&
+                          taskCalendarState(task) !== "synced" && (
+                            <span>日曆待更新</span>
+                          )}
                         {task.archivedAt && <span>已封存</span>}
                       </span>
                       <span className="task-list-meta">
@@ -832,6 +1004,29 @@ export function TasksWorkspace({
                           }
                         />
                       </label>
+                      <label>
+                        <span>日曆開始時間</span>
+                        <input
+                          type="datetime-local"
+                          value={selectedDraft.calendarStart}
+                          onChange={(event) =>
+                            updateDraft({ calendarStart: event.target.value })
+                          }
+                        />
+                        <small className="task-field-note">
+                          使用目前工作時區：{timezone}
+                        </small>
+                      </label>
+                      <label>
+                        <span>日曆結束時間</span>
+                        <input
+                          type="datetime-local"
+                          value={selectedDraft.calendarEnd}
+                          onChange={(event) =>
+                            updateDraft({ calendarEnd: event.target.value })
+                          }
+                        />
+                      </label>
                       {selectedDraft.status === "blocked" && (
                         <label className="task-description-field">
                           <span>受阻原因</span>
@@ -943,6 +1138,24 @@ export function TasksWorkspace({
                       </dd>
                     </div>
                     <div>
+                      <dt>日曆開始</dt>
+                      <dd>
+                        {calendarDateTimeLabel(
+                          selectedTask.calendarStartAt,
+                          timezone,
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>日曆結束</dt>
+                      <dd>
+                        {calendarDateTimeLabel(
+                          selectedTask.calendarEndAt,
+                          timezone,
+                        )}
+                      </dd>
+                    </div>
+                    <div>
                       <dt>原始估時</dt>
                       <dd>{minutesLabel(selectedTask.originalEstimateMin)}</dd>
                     </div>
@@ -974,6 +1187,89 @@ export function TasksWorkspace({
                         ))}
                       </ul>
                     )}
+                  </section>
+
+                  <section className="task-calendar-sync">
+                    <div className="task-calendar-sync-heading">
+                      <div>
+                        <h3>Google 日曆同步</h3>
+                        <p>
+                          建立或更新此任務的單一 Google
+                          事件；任務內容不會被反向覆寫。
+                        </p>
+                      </div>
+                      <span
+                        className={`task-calendar-status task-calendar-status-${taskCalendarState(
+                          selectedTask,
+                        )}`}
+                      >
+                        {taskCalendarState(selectedTask) === "synced"
+                          ? "已同步"
+                          : taskCalendarState(selectedTask) === "pending"
+                            ? "待更新"
+                            : taskCalendarState(selectedTask) === "error"
+                              ? "同步失敗"
+                              : taskCalendarState(selectedTask) ===
+                                  "needs_reauth"
+                                ? "需要重新授權"
+                                : taskCalendarState(selectedTask) ===
+                                    "not_synced"
+                                  ? "尚未同步"
+                                  : "未設定排程"}
+                      </span>
+                    </div>
+                    <p className="task-calendar-readiness">
+                      {calendarReadiness.message}
+                      {calendarReadiness.state !== "ready" && (
+                        <>
+                          {" "}
+                          <a href="/settings#google-calendar">前往設定</a>
+                        </>
+                      )}
+                    </p>
+                    {selectedTask.calendarSync?.lastSyncedAt ? (
+                      <p className="task-calendar-meta">
+                        上次同步：
+                        {timestampLabel(
+                          selectedTask.calendarSync.lastSyncedAt,
+                          timezone,
+                        )}
+                        {selectedTask.calendarSync.externalEventUrl && (
+                          <>
+                            {" · "}
+                            <a
+                              href={selectedTask.calendarSync.externalEventUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              在 Google Calendar 開啟
+                            </a>
+                          </>
+                        )}
+                      </p>
+                    ) : null}
+                    {selectedTask.calendarSync?.errorCode ? (
+                      <p className="task-calendar-error" role="alert">
+                        同步錯誤代碼：{selectedTask.calendarSync.errorCode}
+                      </p>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={
+                        syncing ||
+                        calendarReadiness.state !== "ready" ||
+                        !selectedTask.calendarStartAt ||
+                        !selectedTask.calendarEndAt
+                      }
+                      onClick={() => void syncTaskCalendar()}
+                    >
+                      {syncing
+                        ? "同步中…"
+                        : selectedTask.calendarSync
+                          ? "同步最新任務內容"
+                          : "同步到 Google Calendar"}
+                    </button>
                   </section>
 
                   <p className="task-detail-updated">

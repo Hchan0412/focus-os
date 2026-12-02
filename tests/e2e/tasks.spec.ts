@@ -100,6 +100,8 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   await editor.getByLabel("期限類型").selectOption("hard");
   await editor.getByLabel("真實期限日期").fill("2026-12-08");
   await editor.getByLabel("目標日期（非承諾）").fill("2026-12-05");
+  await editor.getByLabel("日曆開始時間").fill("2026-12-04T09:00");
+  await editor.getByLabel("日曆結束時間").fill("2026-12-04T10:00");
   await editor.getByLabel("剩餘工時").fill("1 天 1 小時");
   await editor.getByRole("checkbox", { name: new RegExp(secondTitle) }).check();
   await editor.getByRole("button", { name: "儲存任務" }).click();
@@ -120,10 +122,23 @@ test("DEV-007 searches, edits, links and archives a task", async ({
   await expect(editor.getByLabel("目標日期（非承諾）")).toHaveValue(
     "2026-12-05",
   );
+  await expect(editor.getByLabel("日曆開始時間")).toHaveValue(
+    "2026-12-04T09:00",
+  );
+  await expect(editor.getByLabel("日曆結束時間")).toHaveValue(
+    "2026-12-04T10:00",
+  );
   await expect(editor.getByLabel("剩餘工時")).toHaveValue("1 天 1 小時");
   await expect(
     editor.getByRole("checkbox", { name: new RegExp(secondTitle) }),
   ).toBeChecked();
+  await editor.getByRole("button", { name: "取消編輯" }).click();
+  await expect(
+    editor.getByRole("heading", { name: "Google 日曆同步" }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "同步到 Google Calendar" }),
+  ).toBeDisabled();
 
   const tasksResponse = await browserRequest(
     page,

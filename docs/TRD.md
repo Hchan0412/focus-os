@@ -36,7 +36,7 @@
 | FR-09 | 工作階段長度由 AI 按工作類型及情境建議；非強制停止。 |
 | FR-10 | 提供 1–5 分鐘微型行動及明確完成條件。 |
 | FR-11 | 保存實際工時，修正低估及剩餘工作量。 |
-| FR-12 | 透過 Google Calendar API v3 及 OAuth 2.0 整合主要 Google 日曆，優先以 FreeBusy 只讀取選定日曆的忙碌時段；不新增、修改或刪除行程。 |
+| FR-12 | 透過 Google Calendar API v3 及 OAuth 2.0 整合主要 Google 日曆。FreeBusy 只讀取選定日曆的忙碌時段；使用者可把具明確開始／結束時間的任務單向建立或更新到指定 Google 日曆。Google 手動修改不反向覆寫任務，系統不刪除其他行程。 |
 | FR-13 | 跨裝置資料一致，避免重複工時及相互衝突的活躍工作階段。 |
 | FR-14 | 不安排興趣及娛樂時間；空檔由日曆忙碌區間自動推導，不要求每日申報工作分鐘。日曆空白只表示沒有已知佔用，不代表保證完成指定工作量。 |
 | FR-15 | 先以 owner 加邀請制帳戶運作；只有 owner 批准且以相同 email 完成 Google 身分驗證的人可首次建立 FOCUS 帳戶，保留將來公開的安全架構。 |
@@ -134,7 +134,7 @@ Focus state machine: `loading -> recommendation | no_action | needs_context | tr
 | profiles | timezone, locale, default_daily_work_minutes nullable, estimation_factor, capacity_buffer, ai_consent, preferences jsonb |
 | account_invites | email, status, accepted_user_id nullable, accepted_at, revoked_at; owner 建立邀請，只有同 email 且具 Google identity 的 Auth user 可領取 |
 | inbox_items | raw_text, kind, status, parsed_draft jsonb, linked_task_id nullable, client_mutation_id |
-| tasks | title, description, category, status, commitment, deadline_kind, deadline_at, deadline_local_date, deadline_timezone, target_date, earliest_start_at, review_at, original_estimate_min, adjusted_estimate_min, remaining_min, importance, consequence, responsibility, long_term_value, interest, financial_amount nullable, currency nullable, allowed_devices, min_chunk_min, interruptible, block_reason, archived_at |
+| tasks | title, description, category, status, commitment, deadline_kind, deadline_at, deadline_local_date, deadline_timezone, target_date, earliest_start_at, review_at, calendar_start_at nullable, calendar_end_at nullable, original_estimate_min, adjusted_estimate_min, remaining_min, importance, consequence, responsibility, long_term_value, interest, financial_amount nullable, currency nullable, allowed_devices, min_chunk_min, interruptible, block_reason, archived_at |
 | task_dependencies | task_id, depends_on_task_id; unique pair; 禁止自我依賴及循環 |
 | work_sessions | task_id, decision_id, device_id, status, suggested_min, next_action, completion_criteria, started_at, ended_at, outcome, progress_note |
 | time_logs | session_id, started_at, ended_at, duration_seconds, source, correction_reason；一段活動區間一筆 |
@@ -143,9 +143,10 @@ Focus state machine: `loading -> recommendation | no_action | needs_context | tr
 | decision_events | decision_id, event_type, reason_code, note, requested_task_id, confirmed_at |
 | daily_assessments | local_date, timezone, snapshot_hash, capacity_summary jsonb, risk_summary jsonb, generated_at；unique user/date |
 | availability_days | local_date, timezone, planned_minutes nullable, available_windows jsonb nullable, source, confidence；unique user/date |
-| calendar_connections | provider, external_account_ref, granted_scopes, token_ciphertext, token_iv, token_tag, key_version, access_token_expires_at, status, last_refreshed_at, revoked_at；refresh token 僅加密保存 |
+| calendar_connections | provider, external_account_ref, granted_scopes, token_ciphertext, token_iv, token_tag, key_version, access_token_expires_at, status, last_refreshed_at, revoked_at, task_sync_source_id nullable；refresh token 僅加密保存 |
 | calendar_sources | connection_id, provider, external_calendar_id, display_name, timezone, access_role, is_selected, status, last_success_at, last_attempt_at, coverage_start, coverage_end, error_code；unique user/provider/external calendar |
 | calendar_busy_intervals | source_id, snapshot_id, starts_at, ends_at, all_day nullable；provider 無法辨識時不得虛構 all-day 標誌 |
+| task_calendar_events | task_id, source_id, external_event_id nullable, external_event_url, event_etag, status, synced_task_version, last_synced_at, last_attempt_at, error_code；每個任務最多一個 Google event |
 | estimation_profiles | category, sample_count, factor, calculated_at；unique user/category |
 | tradeoff_proposals | decision_id, snapshot_hash, options jsonb, selected_option_id, status, resolved_at |
 | mutation_receipts | mutation_id, request_hash, response jsonb, expires_at；unique user/mutation_id |
@@ -190,7 +191,9 @@ Base `/api/v1`；JSON UTF-8；使用者身份由可信 session 取得，不採�
 | GET /calendar/google/sources | 列出可選 Google 日曆及目前選擇；不讀取行程內容 |
 | PUT /calendar/google/sources | 更新用戶選擇的同步來源；使用 versioned update |
 | POST /calendar/google/sync | 手動或按需 FreeBusy 同步；合併重複請求並更新同步狀態 |
+| PUT /calendar/google/task-sync | 選擇具 owner／writer 權限的 Google 日曆作為任務事件目的地；使用 versioned update |
 | DELETE /calendar/google/connection | 撤銷 Google 授權並刪除伺服器端 tokens |
+| POST /tasks/:id/calendar-sync | 以 expectedVersion 建立或更新該任務唯一的 Google event；同一任務的併發請求合併 |
 | POST /calendar/ingest | 僅供凍結的 Shortcuts legacy fallback；預設停用，不作新整合路徑 |
 | GET /calendar/status | provider、lastSuccessAt、freshness、coverage、sync state、source errors 及 reauthorizationRequired |
 | GET /overview | capacity、risk、uncertainty |
@@ -329,18 +332,19 @@ Google Calendar API v3 是主要日曆來源。使用者可在 Mac 及 iPhone �
 
 ### 9.1 最小權限與 provider contract
 
-`CalendarProvider.getBusyIntervals(userId, from, to)` returns intervals、coverage、lastSuccessAt、status、confidence 及 provider errors。正式 provider 為 `GoogleCalendarProvider`；`ManualAvailabilityProvider` 保持可獨立使用。`ShortcutSnapshotProvider` 凍結為 legacy fallback，不再新增功能或進行真機驗收；`CalDAVProvider` 只列為未來 iCloud 相容候選，未經獨立 spike 前不得宣稱支援。
+`CalendarProvider.getBusyIntervals(userId, from, to)` returns intervals、coverage、lastSuccessAt、status、confidence 及 provider errors。正式 provider 為 `GoogleCalendarProvider`；`ManualAvailabilityProvider` 保持可獨立使用。任務事件寫入是獨立於 FreeBusy provider 的單向 `TaskCalendarEventSync` 介面，重用同一個伺服器端 Google OAuth 連接，但不把任務內容混入 FreeBusy snapshot。`ShortcutSnapshotProvider` 凍結為 legacy fallback，不再新增功能或進行真機驗收；`CalDAVProvider` 只列為未來 iCloud 相容候選，未經獨立 spike 前不得宣稱支援。
 
-Google OAuth 預設只要求：
+Google OAuth 要求：
 
 - `https://www.googleapis.com/auth/calendar.freebusy`：查詢使用者有權存取的日曆忙碌時段。
 - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`：列出可選日曆供用戶勾選同步來源。
+- `https://www.googleapis.com/auth/calendar.events`：只在用戶選定且具 owner／writer 權限的日曆建立或更新任務事件。
 
-不得要求 `calendar`、`calendar.events`、`calendar.events.readonly` 或任何寫入 scope，除非未來有經擁有人批准的新需求。FreeBusy 請求使用 `POST https://www.googleapis.com/calendar/v3/freeBusy`，只保存選定日曆的忙碌起迄；不得保存或傳送行程標題、地點、說明、與會者或附件。
+不得要求完整 `calendar` scope、其他日曆內容讀取 scope 或刪除行程能力。產品擁有人已於 2026-12-02 批准任務同步功能，因此加入 `calendar.events`；任何進一步擴大 scope 仍須新批准。FreeBusy 請求使用 `POST https://www.googleapis.com/calendar/v3/freeBusy`，只保存選定日曆的忙碌起迄；不得保存或傳送其他行程標題、地點、說明、與會者或附件。
 
 ### 9.2 OAuth 與憑證
 
-- Supabase Auth 的 Google 登入只處理 `openid email profile` 身分與 FOCUS session；Google Calendar 的獨立授權只處理 FreeBusy 與 CalendarList read-only。使用者在 Google 登入後可看到可略過的日曆連接卡，但不得以登入授權取代日曆授權，也不得把日曆 token 當作登入憑證。Google Cloud 建議為登入與日曆各建立獨立 OAuth client，避免撤銷其中一項時牽連另一項。
+- Supabase Auth 的 Google 登入只處理 `openid email profile` 身分與 FOCUS session；Google Calendar 的獨立授權處理 FreeBusy、CalendarList read-only 及任務事件建立／更新。使用者在 Google 登入後可看到可略過的日曆連接卡，但不得以登入授權取代日曆授權，也不得把日曆 token 當作登入憑證。Google Cloud 建議為登入與日曆各建立獨立 OAuth client，避免撤銷其中一項時牽連另一項。
 - Google 授權與 FOCUS OS 的 Supabase 登入完全獨立。Google OAuth 不得建立、取代或升級 FOCUS session；授權開始時必須由已驗證的 FOCUS session 建立短效、單次、伺服器端 `state → user` 交易，callback 以該交易綁定發起者，不依賴跨站 POST 的 session cookie。
 - 授權流程使用隨機、短效、單次使用的 `state`；若採用 PKCE，必須在伺服器端短暫保存 `code_verifier` 並於 callback 比對。Authorized redirect URI 必須與 Google Cloud Console 設定完全一致。
 - 初始授權使用 `access_type=offline`；需要確保取得 refresh token 時使用 `prompt=consent`。不得把 access token、refresh token、client secret 或 authorization code 放進前端、URL、Cookie、log、錯誤訊息或 AI prompt。
@@ -358,13 +362,22 @@ Google OAuth 預設只要求：
 - 多日曆及跨來源的重疊或相接忙碌時段先合併後再做空檔計算，同一分鐘不得重複扣除。日曆沒有 busy interval 時，推薦可把未佔用時間視為開放，但必須標示這是日曆假設，不保證使用者一定完成某個工作量。
 - 同步結果包含 provider、source IDs、coverage、generatedAt、lastSuccessAt、status、confidence 與 errors；決策 snapshot 必須可追溯當次使用的 coverage 及資料新鮮度。
 
+### 9.3A 任務到 Google Calendar 的單向同步
+
+- 任務可另設 `calendar_start_at` 與 `calendar_end_at`，兩者必須成對且結束晚於開始；它們是使用者明確安排的日曆時段，不從真實期限、目標日期或估時猜測。
+- 使用者在 `/settings` 從具 owner／writer 權限的日曆選定一個任務同步目的地。每個任務最多對應一個 Google event；第一次同步建立事件，之後以同一個 event ID 及 PATCH 更新。
+- 事件只包含任務名稱、使用者已填寫的任務說明、狀態、明確起訖時間、時區及私人 extended properties 中的任務 ID。不得把其他 Google 行程內容讀入任務，也不得把手動修改反向覆寫 FOCUS OS。
+- 任務編輯後保留最後成功同步版本，畫面顯示「待更新」；使用者按同步才寫入新版本。Google API 失敗時任務仍保留，並顯示同步錯誤或需要重新授權。
+- 任務同步不提供刪除 Google event、與會者邀請、提醒、重複規則、Conference 或附件。封存任務不會自動刪除已建立事件；目的地或生命週期清理須另立需求。
+- 舊有只讀授權缺少 `calendar.events` scope 時必須要求重新授權，不得把忙碌時段同步成功誤示為任務寫入成功。
+
 ### 9.4 同步觸發與失敗行為
 
 - 每日首次開啟 FOCUS OS 時，若該 local date 尚無成功同步，觸發背景同步；同一 user/date 的併發請求應合併。
 - 用戶可在設定手動同步；推薦前按需重新取得最新資料時，必須有短效 cache 與單飛（single-flight）機制，避免每次重整都重複呼叫 Google。
 - 未來可加入伺服器定期同步。Vercel Hobby 的 cron job 最少間隔為每日一次，且可能延遲約 59 分鐘；因此排程只作背景補同步，不能成為「首次開啟」或按需更新的唯一機制。需要更頻繁或較準時的排程時，須先確認方案限制及成本。
 - UI 顯示 `lastSuccessAt`、同步中、stale、coverage incomplete、部分來源失敗及需要重新授權。不得只以色點表示狀態。
-- Google 授權失效、限流、網絡錯誤或 FreeBusy 部分失敗不得阻止收件匣、任務管理及本地 deterministic 推薦。推薦必須清楚標示日曆資料未知或 stale，不可把失敗解讀為沒有行程。
+- Google 授權失效、限流、網絡錯誤、FreeBusy 部分失敗或任務事件寫入失敗不得阻止收件匣、任務管理及本地 deterministic 推薦。推薦必須清楚標示日曆資料未知或 stale，不可把失敗解讀為沒有行程。
 - 同步到點不強制更換正在進行的工作；資料更新只觸發風險重算及提示，仍遵守 FR-06 與使用者確認邊界。
 
 ### 9.5 Legacy Shortcuts 與未來 provider
@@ -396,7 +409,7 @@ PoC 全部通過前，不得宣稱 FR-12 已完成，也不得把 Google provide
 - 帳戶刪除的 Google 重新驗證使用短效、單次、加密且 HttpOnly 的伺服器意圖，成功 exchange 後仍須確認與目前 owner ID 相同；fresh Google callback 不得被其他帳戶重用。撤銷日曆失敗時維持 fail-closed，不刪除帳戶。
 - 防 XSS：React 純文字 render，不信任模型 HTML/Markdown；連結協定 allowlist；設定 CSP、frame-ancestors、Referrer-Policy 等；不記錄 API key、cookie、token、行程原文。Prompt injection 防護不是授權機制，AI 無寫入權限。
 - Google OAuth client secret 及 token encryption key 只存在 server env；refresh token 只可密文落地，access token 不得持久化到 browser storage。OAuth state、authorization code、access token、refresh token 及 client secret 均不得出現在 log、analytics、support payload 或 DeepSeek request。
-- Google Calendar provider 只暴露最小 FreeBusy 介面，不實作 events insert/patch/delete。不得為 Shortcuts 新增 Vercel Automation Bypass Secret；既有 secret 按第 9.5 節核對用途及安全撤銷。
+- Google Calendar 忙碌資料 provider 只暴露最小 FreeBusy 介面；任務同步只允許對使用者選定的 owner／writer 日曆執行 events insert／patch，不提供 delete。不得為 Shortcuts 新增 Vercel Automation Bypass Secret；既有 secret 按第 9.5 節核對用途及安全撤銷。
 - DeepSeek、Supabase、Vercel 均可能處理私人資料；首次 AI 使用顯示告知與選擇。預設不送日曆原文、客戶文件或帳戶憑證。公開前核對當時資料保留、地域、私隱政策及法律要求。資料 export、account delete、備份保留期與復原流程須文件化；刪除不能宣稱備份即時消失。
 - DB migrations 先本地及 staging 驗證；禁止直接破壞 production schema。備份/復原演練、預覽環境不連 production DB；使用 feature flags 控制 AI/calendar beta。個人版不必付費升級，按實際使用量評估供應商費用，不保證免費。
 
@@ -463,7 +476,7 @@ SUPABASE_SECRET_KEY=
 | T18 | AI 關閉、日曆拒絕、資料不足 | 手動及基本本地功能可使用 |
 | T19 | 登出/換帳戶/離線 cache | 清除私有快取，無資料殘留給下一帳戶 |
 | T20 | 無任何適合工作 | no_action，沒有虛構任務 |
-| T21 | Google OAuth 多帳戶隔離、state/PKCE、最小 scopes、多日曆選擇 | 不可與 Supabase 登入混淆；未選來源不讀取；無寫入 API |
+| T21 | Google OAuth 多帳戶隔離、state/PKCE、scopes、多日曆選擇與任務同步 | 不可與 Supabase 登入混淆；未選來源不作 FreeBusy；任務只能寫入指定 owner／writer 日曆；同任務重送只更新同一 event |
 | T22 | Access token 更新、refresh token 撤銷、限流、超時及部分 FreeBusy 失敗 | token 安全更新或要求重授權；核心推薦不中斷且顯示資料狀態 |
 | T23 | Google 登入、既有 owner identity 連接、略過日曆、日曆撤銷、Google 帳戶刪除重新驗證 | 保持原 `auth.users.id` 與資料；未列 owner 被拒；略過日曆仍可使用核心功能；撤銷日曆不登出；重新驗證不得刪錯帳戶 |
 | T24 | Owner 邀請新 Google email、未受邀登入、密碼使用者嘗試領取邀請、撤銷邀請 | 同 email 且具 Google identity 才可首次啟用；email 或密碼本身不足；跨帳戶資料隔離；撤銷後下一次受保護請求被拒 |
