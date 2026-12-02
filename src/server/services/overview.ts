@@ -9,6 +9,7 @@ import type {
 import { simulateDeadlines } from "@/domain/decision/risk";
 import { proposeTradeoffs } from "@/domain/risk/tradeoffs";
 import { RequestProblem } from "@/lib/api/request";
+import { formatDuration } from "@/lib/time/duration";
 import { databaseProblem } from "@/server/repositories/mutations";
 import {
   buildDecisionSnapshot,
@@ -144,6 +145,50 @@ export async function buildOverview(
           }
         : null,
   };
+}
+
+export async function prepareTradeoffDecisionInbox(
+  client: SupabaseClient,
+  overview: OverviewView,
+) {
+  if (overview.options.length === 0) return null;
+  const linkedTaskId = overview.options
+    .flatMap((option) => option.affectedTaskIds)
+    .find(Boolean);
+  if (!linkedTaskId) return null;
+  const shortfall = Math.max(
+    ...overview.options.map((option) => option.currentShortfallMin),
+    0,
+  );
+  const question = `目前有 ${formatDuration(shortfall)} 的承諾缺口。請在收件箱比較方案，決定接下來如何處理。`;
+  const { data, error } = await client.rpc("ensure_tradeoff_decision_inbox", {
+    p_snapshot_hash: overview.snapshotHash,
+    p_options: overview.options,
+    p_question: question,
+    p_linked_task_id: linkedTaskId,
+  });
+  if (error) throw databaseProblem(error);
+  const response = data as {
+    ok?: boolean;
+    inboxItem?: Record<string, unknown>;
+  };
+  if (response.ok === false)
+    throw new RequestProblem(
+      409,
+      "TRADEOFF_DECISION_UNAVAILABLE",
+      "暫時未能把取捨問題送到收件箱",
+    );
+  return response.inboxItem ?? null;
+}
+
+export async function countOpenTradeoffDecisions(client: SupabaseClient) {
+  const { count, error } = await client
+    .from("inbox_items")
+    .select("id", { count: "exact", head: true })
+    .eq("item_type", "tradeoff_decision")
+    .eq("attention_status", "open");
+  if (error) throw databaseProblem(error);
+  return count ?? 0;
 }
 
 export async function selectTradeoffOption(

@@ -2284,6 +2284,352 @@ form .capacity-clear {
   display: grid;
   gap: 2.5rem;
 }
+.overview-decision-routing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.25rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.8rem;
+  padding: clamp(1rem, 3vw, 1.4rem);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.overview-decision-routing h2 {
+  margin: 0.2rem 0;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped decision routing */
+.overview-decision-routing p {
+  margin: 0;
+}
+.overview-statistics-section {
+  margin-top: 3.5rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 2rem;
+}
+.overview-tabs {
+  display: inline-flex;
+  width: fit-content;
+  gap: 0.25rem;
+  margin: 0 0 2rem;
+  padding: 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped overview tab link */
+.overview-tabs a {
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.5rem;
+}
+.overview-tabs a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 750;
+}
+.statistics-workspace {
+  display: grid;
+  gap: 2.25rem;
+}
+.statistics-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1.5rem;
+}
+.statistics-toolbar h2,
+.statistics-chart-panel h2,
+.statistics-history-grid h2 {
+  margin: 0.2rem 0;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped statistics copy */
+.statistics-toolbar p {
+  margin: 0;
+}
+.statistics-range-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.3rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped segmented control */
+.statistics-range-filter button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.statistics-range-filter button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.statistics-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: var(--edge);
+}
+.statistics-metrics article {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 1rem;
+  background: var(--surface);
+}
+.statistics-metrics span,
+.statistics-metrics small {
+  opacity: 0.78;
+}
+.statistics-metrics strong {
+  margin: 0.2rem 0;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.statistics-chart-panel {
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: var(--surface);
+}
+.statistics-chart {
+  display: grid;
+  grid-template-columns: 4.8rem minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.statistics-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 13rem;
+  padding: 1.6rem 0 1.55rem;
+  border-right: 1px solid var(--edge);
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+  font-size: 0.72rem;
+  text-align: right;
+}
+.statistics-bars {
+  display: grid;
+  grid-template-columns: repeat(var(--bucket-count), minmax(2px, 1fr));
+  align-items: stretch;
+  gap: clamp(0.12rem, 0.55vw, 0.55rem);
+  min-width: 0;
+}
+.statistics-bucket {
+  display: grid;
+  grid-template-rows: 1.4rem 10rem 1.5rem;
+  align-items: end;
+  min-width: 0;
+}
+.statistics-completed-marker {
+  align-self: center;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: clamp(0.52rem, 0.8vw, 0.72rem);
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+.statistics-bar-track {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  border-bottom: 1px solid var(--edge);
+  background:
+    linear-gradient(
+      to top,
+      color-mix(in srgb, var(--edge) 45%, transparent) 1px,
+      transparent 1px
+    )
+    0 0 / 100% 25%;
+}
+.statistics-bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 0.3rem 0.3rem 0 0;
+  background: linear-gradient(
+    to top,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 58%, var(--surface))
+  );
+}
+.statistics-bar.empty {
+  min-height: 1px;
+  background: var(--edge);
+}
+.statistics-bucket-label {
+  align-self: start;
+  padding-top: 0.35rem;
+  overflow: visible;
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+  font-size: clamp(0.55rem, 0.8vw, 0.72rem);
+  text-align: center;
+  white-space: nowrap;
+}
+.statistics-data-table {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 0.85rem;
+}
+.statistics-data-table summary {
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.statistics-data-table > div {
+  overflow-x: auto;
+}
+.statistics-data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.statistics-data-table th,
+.statistics-data-table td {
+  border-bottom: 1px solid var(--edge);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+.statistics-data-table td:not(:first-child),
+.statistics-data-table th:not(:first-child) {
+  text-align: right;
+}
+.statistics-history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.statistics-count {
+  align-self: start;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 0.15rem 0.65rem;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+.statistics-history-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped history row */
+.statistics-history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  background: var(--surface);
+}
+.statistics-history-copy {
+  display: grid;
+  min-width: 0;
+}
+.statistics-history-list strong {
+  overflow-wrap: anywhere;
+}
+.statistics-history-list span {
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+  font-size: 0.82rem;
+}
+.statistics-history-list b {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.statistics-history-list.completed li {
+  border-left-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+}
+.statistics-footnote {
+  border-top: 1px solid var(--edge);
+  padding-top: 1rem;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 0.84rem;
+}
+.tradeoff-inbox-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.tradeoff-inbox-option {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.7rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+.tradeoff-inbox-option h4 {
+  margin: 0.25rem 0 0.6rem;
+  font-size: 1.15rem;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: scoped option copy */
+.tradeoff-inbox-option > p {
+  margin: 0.35rem 0;
+}
+.tradeoff-inbox-option dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0.9rem 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--edge);
+}
+.tradeoff-inbox-metric {
+  padding: 0.55rem;
+  background: var(--surface);
+}
+.tradeoff-inbox-option dt {
+  margin: 0;
+  font-size: 0.75rem;
+}
+.tradeoff-inbox-option details {
+  margin: 0.5rem 0 1rem;
+}
+.tradeoff-option-assumptions {
+  padding-left: 1.2rem;
+}
+.tradeoff-inbox-option .primary-button {
+  margin-top: auto;
+}
+.tradeoff-decision-result {
+  border-left: 3px solid var(--accent);
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+}
+.tradeoff-decision-copy {
+  margin: 0.35rem 0;
+}
+.tradeoff-decision-changes {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+}
 .overview-summary {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(14rem, 0.6fr);
@@ -2501,13 +2847,48 @@ form .capacity-clear {
   .tradeoff-grid {
     grid-template-columns: 1fr;
   }
+  .tradeoff-inbox-options {
+    grid-template-columns: 1fr;
+  }
+  .statistics-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 700px) {
   .calendar-sync-summary,
   .overview-summary,
+  .overview-decision-routing,
   .commitment-list,
-  .calibration-panel {
+  .calibration-panel,
+  .statistics-toolbar,
+  .statistics-history-grid {
     grid-template-columns: 1fr;
+  }
+  .overview-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .overview-tabs a {
+    text-align: center;
+  }
+  .statistics-range-filter {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .statistics-range-filter button {
+    padding-inline: 0.35rem;
+    font-size: 0.88rem;
+  }
+  .statistics-chart {
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+  .statistics-chart-scale {
+    font-size: 0.6rem;
+  }
+  .statistics-bars {
+    gap: 0.12rem;
   }
   .google-calendar-settings .actions {
     align-items: stretch;

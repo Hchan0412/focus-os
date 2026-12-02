@@ -12,7 +12,9 @@ import { maxTaskEstimateMin } from "@/contracts/domain";
 import type {
   InboxAiUpdate,
   InboxAttentionStatus,
+  InboxFollowupContext,
   InboxItemType,
+  InboxTradeoffOption,
 } from "@/contracts/inbox-followup";
 import { formatDraftDate } from "@/domain/tasks/text-parser";
 import { formatDuration, parseDurationMinutes } from "@/lib/time/duration";
@@ -64,6 +66,14 @@ type FollowUpResult = {
   task: { id: string; title: string };
   update: { id: string };
   nextQuestion: string | null;
+};
+
+type TradeoffDecisionResult = {
+  decisionItem: InboxItemView;
+  followUpItem: InboxItemView;
+  proposalId: string;
+  selectedOption: InboxTradeoffOption;
+  note: string;
 };
 
 type InboxDraftForm = {
@@ -245,6 +255,114 @@ function FollowUpCard({
   );
 }
 
+function tradeoffOptions(item: InboxItemView) {
+  const context = item.followupContext as InboxFollowupContext | null;
+  return Array.isArray(context?.options) ? context.options : [];
+}
+
+function TradeoffDecisionCard({
+  item,
+  busy,
+  onChoose,
+}: {
+  item: InboxItemView;
+  busy: boolean;
+  onChoose: (option: InboxTradeoffOption) => void;
+}) {
+  const options = tradeoffOptions(item);
+  const context = item.followupContext as InboxFollowupContext | null;
+  const selected = context?.selectedOption;
+  const isOpen = item.attentionStatus === "open";
+  return (
+    <article
+      className={`followup-card tradeoff-decision-card ${isOpen ? "open" : "applied"}`}
+      aria-labelledby={`tradeoff-decision-${item.id}`}
+    >
+      <div className="followup-heading">
+        <div>
+          <p className="eyebrow">需要你決定取捨</p>
+          <h3 id={`tradeoff-decision-${item.id}`}>
+            {item.linkedTaskTitle ?? "承諾風險"}：選擇處理方案
+          </h3>
+        </div>
+        <span className="followup-state">
+          {isOpen ? "等待決定" : "已記錄選擇"}
+        </span>
+      </div>
+      <p className="followup-question">{item.question}</p>
+      {isOpen ? (
+        <div className="tradeoff-inbox-options">
+          {options.map((option) => (
+            <section className="tradeoff-inbox-option" key={option.id}>
+              <p className="eyebrow">
+                {option.kind === "reduce_scope"
+                  ? "縮減範圍"
+                  : option.kind === "add_capacity"
+                    ? "增加可用時間"
+                    : "協商期限"}
+              </p>
+              <h4>{option.title}</h4>
+              <p>{option.summary}</p>
+              <dl>
+                <div className="tradeoff-inbox-metric">
+                  <dt>目前短缺</dt>
+                  <dd>{formatDuration(option.currentShortfallMin)}</dd>
+                </div>
+                <div className="tradeoff-inbox-metric">
+                  <dt>模型調整後</dt>
+                  <dd>{formatDuration(option.projectedShortfallMin)}</dd>
+                </div>
+              </dl>
+              <p>
+                <strong>需要你確認：</strong>
+                {option.requiredChange}
+              </p>
+              <p>
+                <strong>後果：</strong>
+                {option.consequence}
+              </p>
+              <details>
+                <summary>查看假設與下一步</summary>
+                <ul className="tradeoff-option-assumptions">
+                  {option.assumptions.map((assumption) => (
+                    <li key={assumption}>{assumption}</li>
+                  ))}
+                </ul>
+                <p>{option.nextAction}</p>
+              </details>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => onChoose(option)}
+              >
+                {busy ? "記錄中…" : "選擇這個方案"}
+              </button>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="tradeoff-decision-result">
+          <strong>
+            {item.latestResponse ?? selected?.title ?? "已記錄選擇"}
+          </strong>
+          <p className="tradeoff-decision-copy">
+            {item.aiUpdate?.summary ??
+              "已記錄選擇並建立跟進行動；任務欄位沒有自動修改。"}
+          </p>
+          {item.aiUpdate?.changes.length ? (
+            <ul className="tradeoff-decision-changes">
+              {item.aiUpdate.changes.map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export function InboxWorkspace({
   initialItems,
   initialLoadError,
@@ -256,6 +374,7 @@ export function InboxWorkspace({
   const [parsingId, setParsingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [responseDrafts, setResponseDrafts] = useState<Record<string, string>>(
     {},
   );
@@ -513,6 +632,56 @@ export function InboxWorkspace({
     }
   }
 
+  async function decideTradeoff(
+    item: InboxItemView,
+    option: InboxTradeoffOption,
+  ) {
+    if (decidingId) return;
+    setDecidingId(item.id);
+    setFeedback(null);
+    try {
+      const saved = await apiRequest<TradeoffDecisionResult>(
+        `/api/v1/inbox/${item.id}/tradeoff-decision`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedVersion: item.version,
+            optionId: option.id,
+          }),
+        },
+      );
+      setItems((current) => [
+        saved.followUpItem,
+        ...current.map((candidate) =>
+          candidate.id === saved.decisionItem.id
+            ? {
+                ...saved.decisionItem,
+                linkedTaskTitle: candidate.linkedTaskTitle,
+              }
+            : candidate,
+        ),
+      ]);
+      setFeedback({
+        type: "success",
+        message: saved.note,
+      });
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "未能記錄取捨選擇，請再試一次。",
+      });
+    } finally {
+      setDecidingId(null);
+    }
+  }
+
   return (
     <div className="inbox-workspace">
       <div className="inbox-summary" aria-live="polite">
@@ -560,21 +729,30 @@ export function InboxWorkspace({
           </p>
         ) : (
           <div className="followup-list">
-            {visibleFollowUps.map((item) => (
-              <FollowUpCard
-                key={item.id}
-                item={item}
-                response={responseDrafts[item.id] ?? ""}
-                busy={updatingId === item.id}
-                onResponse={(value) =>
-                  setResponseDrafts((current) => ({
-                    ...current,
-                    [item.id]: value,
-                  }))
-                }
-                onSubmit={(event) => void answerFollowUp(event, item)}
-              />
-            ))}
+            {visibleFollowUps.map((item) =>
+              item.itemType === "tradeoff_decision" ? (
+                <TradeoffDecisionCard
+                  key={item.id}
+                  item={item}
+                  busy={decidingId === item.id}
+                  onChoose={(option) => void decideTradeoff(item, option)}
+                />
+              ) : (
+                <FollowUpCard
+                  key={item.id}
+                  item={item}
+                  response={responseDrafts[item.id] ?? ""}
+                  busy={updatingId === item.id}
+                  onResponse={(value) =>
+                    setResponseDrafts((current) => ({
+                      ...current,
+                      [item.id]: value,
+                    }))
+                  }
+                  onSubmit={(event) => void answerFollowUp(event, item)}
+                />
+              ),
+            )}
           </div>
         )}
       </section>

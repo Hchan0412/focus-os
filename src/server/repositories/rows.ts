@@ -107,6 +107,7 @@ export function taskDto(row: DatabaseRow) {
     interruptible: value<boolean>(row, "interruptible"),
     blockReason: value<string | null>(row, "block_reason"),
     archivedAt: value<string | null>(row, "archived_at"),
+    completedAt: value<string | null>(row, "completed_at"),
     createdAt: value<string>(row, "created_at"),
     updatedAt: value<string>(row, "updated_at"),
     version: value<number>(row, "version"),

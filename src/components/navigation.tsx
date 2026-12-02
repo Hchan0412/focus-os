@@ -15,7 +15,12 @@ export function Navigation() {
             <Link
               key={href}
               href={href}
-              aria-current={path === href ? "page" : undefined}
+              aria-current={
+                path === href ||
+                (slug === "overview" && path.startsWith("/overview/"))
+                  ? "page"
+                  : undefined
+              }
             >
               {label}
             </Link>

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { parsedInboxDraft } from "@/contracts/ai";
 import {
   type InboxItemView,
@@ -5,9 +6,26 @@ import {
 } from "@/features/inbox/inbox-workspace";
 import { requireOwner } from "@/server/auth/session";
 import { inboxDto } from "@/server/repositories/rows";
+import { deviceFromUserAgent } from "@/server/services/assessments";
+import {
+  buildOverview,
+  prepareTradeoffDecisionInbox,
+} from "@/server/services/overview";
 
 export default async function Inbox() {
   const { client, timezone } = await requireOwner();
+  const requestHeaders = await headers();
+  let decisionPreparationError: string | undefined;
+  try {
+    const overview = await buildOverview(client, {
+      timezone: timezone ?? "UTC",
+      device: deviceFromUserAgent(requestHeaders.get("user-agent")),
+    });
+    await prepareTradeoffDecisionInbox(client, overview);
+  } catch {
+    decisionPreparationError =
+      "承諾風險暫時未能重新核對；已保存的收件匣內容仍可處理。";
+  }
   const [inboxResult, taskResult] = await Promise.all([
     client
       .from("inbox_items")
@@ -34,7 +52,7 @@ export default async function Inbox() {
   const initialLoadError =
     inboxResult.error || taskResult.error
       ? "暫時無法讀取已保存的收件匣。你仍可輸入原文，系統會保留失敗時的文字。"
-      : undefined;
+      : decisionPreparationError;
 
   return (
     <>

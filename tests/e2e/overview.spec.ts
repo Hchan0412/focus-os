@@ -82,34 +82,54 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
   expect(task.body.data?.id).toBeTruthy();
 
   await page.goto("/overview");
-  await expect(page.getByRole("heading", { name: "風險總覽" })).toBeVisible();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /目前共有 .+承諾缺口/ }),
+    page.getByRole("heading", { name: "總覽", level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "可行取捨方案" }),
+    page.getByRole("heading", { name: "投入時間分佈" }),
   ).toBeVisible();
-  await expect(page.getByText("縮減範圍", { exact: true })).toBeVisible();
-  await expect(page.getByText("增加可用時間", { exact: true })).toBeVisible();
-  await expect(page.getByText("協商期限", { exact: true })).toBeVisible();
-  await expect(page.getByText("沒有修改任何期限、承諾或容量。")).toHaveCount(0);
+  await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("承諾缺口", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("資料不確定性", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByText("同類工作的實際倍率", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "選擇此方案，建立待確認行動" }),
+  ).toHaveCount(0);
 
-  await page
-    .getByRole("button", {
-      name: "選擇此方案，建立待確認行動",
-    })
+  await page.getByRole("link", { name: "收件匣", exact: true }).click();
+  await page.waitForURL(/\/inbox$/);
+  const decisionCard = page
+    .locator(".tradeoff-decision-card")
+    .filter({ hasText: title })
+    .filter({ hasText: "等待決定" })
+    .first();
+  await expect(decisionCard).toBeVisible();
+  await expect(
+    decisionCard.getByText("縮減範圍", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    decisionCard.getByText("增加可用時間", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    decisionCard.getByText("協商期限", { exact: true }),
+  ).toBeVisible();
+  await page.addStyleTag({
+    content:
+      ".skip, aside { display: none !important; } main { margin-left: 0 !important; }",
+  });
+  await page.screenshot({
+    path: `docs/acceptance/extra-003/inbox-tradeoff-decision-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await decisionCard
+    .getByRole("button", { name: "選擇這個方案" })
     .first()
     .click();
-  await expect(page.getByText("已建立待確認行動")).toBeVisible();
-  await expect(page.getByText("現在要做：")).toBeVisible();
-  const nextStepLink = page.getByRole("link", {
-    name: "前往任務頁確認縮減後範圍",
-  });
-  await expect(nextStepLink).toHaveAttribute(
-    "href",
-    `/tasks?taskId=${task.body.data?.id}`,
-  );
+  await expect(
+    page.getByText(/已記錄取捨選擇；沒有修改期限、承諾、容量或工時/),
+  ).toBeVisible();
 
   const unchanged = await browserRequest<{
     deadlineLocalDate: string;
@@ -131,18 +151,14 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
   ).toBeVisible();
 
   await page.goto("/overview");
-  await expect(page.getByText("已建立待確認行動")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "已選擇此方案" }),
-  ).toBeDisabled();
+    page.getByRole("heading", { name: "數據統計", level: 2 }),
+  ).toBeVisible();
+  await expect(page.getByText("承諾缺口", { exact: true })).toHaveCount(0);
   await page.addStyleTag({
     content:
       ".skip, aside { display: none !important; } main { margin-left: 0 !important; }",
   });
-  await page.locator(".followup-card").evaluateAll((cards, targetTitle) => {
-    for (const card of cards)
-      if (!card.textContent?.includes(targetTitle)) card.remove();
-  }, title);
   await page.screenshot({
     path: `docs/acceptance/dev-018-020/overview-${info.project.name}.png`,
     fullPage: true,
@@ -163,17 +179,13 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
     fullPage: true,
   });
   await page.goto("/overview");
-  await page
-    .getByRole("button", {
-      name: "確認方案並轉到待處理收件箱",
-    })
-    .click();
-  await page.waitForURL(/\/inbox#followup-/);
+  await page.getByRole("link", { name: "收件匣", exact: true }).click();
   await expect(page.getByRole("heading", { name: "待處理跟進" })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
   const followUpCard = page
     .locator(".followup-card")
     .filter({ hasText: title })
+    .filter({ hasText: "請更新進度" })
     .first();
   await expect(followUpCard).toBeVisible();
   await followUpCard
@@ -185,6 +197,7 @@ test("DEV-018–020 shows calendar uncertainty, tradeoffs and estimation fallbac
   const appliedFollowUp = page
     .locator(".followup-card")
     .filter({ hasText: title })
+    .filter({ hasText: "已套用更新" })
     .first();
   await expect(appliedFollowUp.getByText("已套用更新")).toBeVisible();
   await expect(

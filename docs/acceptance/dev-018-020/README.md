@@ -6,7 +6,8 @@ Status: accepted by the product owner on 2026-12-01 after local automated, integ
 
 - DEV-018 stores a Google connection per FOCUS owner, persists only an AES-256-GCM encrypted refresh token, uses a short-lived single-use server-bound OAuth state with PKCE, lists and selects up to 50 calendars, batches FreeBusy, and displays ready/syncing/stale/incomplete/reauthorization states.
 - Partial FreeBusy failure preserves the failed source's last successful intervals and marks it stale; it is never interpreted as free time. Manual capacity and deterministic recommendations remain available when Google is disabled, unavailable or invalid.
-- `/overview` shows each deadline commitment's remaining work and shortfall. Scope, capacity and deadline options include consequences, assumptions, a model-adjusted shortfall and a next action. Selecting an option creates a persistent pending-action panel; confirming it moves the follow-up into the attention inbox, while cancellation leaves the task unchanged.
+- `/overview` shows work-time and completed-task statistics only. Deadline commitments, remaining work and shortfall are evaluated when the attention inbox opens.
+- Scope, capacity and deadline options are sent to the attention inbox. The inbox presents all choices with consequences, assumptions, a model-adjusted shortfall and a next action; selecting one creates the follow-up action without changing the task automatically.
 - DEV-020 refreshes category estimation profiles from the most recent 20 reliable completed samples, requires at least 5 samples, and clamps the median `actual / original` factor to 1.0–3.0. New task estimates use this factor; confirmed remaining minutes are not overwritten.
 
 ## Automated evidence

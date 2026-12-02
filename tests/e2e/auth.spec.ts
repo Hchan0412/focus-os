@@ -43,7 +43,14 @@ test("DEV-002 rejects public signup and a valid non-owner session", async ({
       url: baseURL ?? "",
     })),
   );
-  for (const route of ["focus", "inbox", "tasks", "overview", "settings"]) {
+  for (const route of [
+    "focus",
+    "inbox",
+    "tasks",
+    "overview",
+    "overview/statistics",
+    "settings",
+  ]) {
     await page.goto(`/${route}`);
     await expect(page).toHaveURL(/\/login$/);
   }

@@ -267,3 +267,30 @@ export function followupContext(value: unknown): InboxFollowupContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as InboxFollowupContext;
 }
+
+export async function decideInboxTradeoff(
+  client: SupabaseClient,
+  input: {
+    inboxId: string;
+    optionId: string;
+    expectedVersion: number;
+    mutationId: string;
+  },
+) {
+  const requestHash = mutationHash(
+    `POST /api/v1/inbox/${input.inboxId}/tradeoff-decision`,
+    {
+      expectedVersion: input.expectedVersion,
+      optionId: input.optionId,
+    },
+  );
+  const { data, error } = await client.rpc("select_inbox_tradeoff_decision", {
+    p_inbox_id: input.inboxId,
+    p_option_id: input.optionId,
+    p_expected_version: input.expectedVersion,
+    p_mutation_id: input.mutationId,
+    p_request_hash: requestHash,
+  });
+  if (error) throw databaseProblem(error);
+  return requireSuccessfulMutation(data as Record<string, unknown>);
+}
